@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3dBaroque — CAD &amp; Druk 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23e58a2b'/%3E%3Cpath d='M12 4 5 7.8v8.4L12 20l7-3.8V7.8z' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='m5 7.8 7 3.9 7-3.9M12 11.7V20' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/3dBaroque.css?v=1797230155575">
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "./vendor/three/three.module.js?v=1797230155575",
+        "three/addons/": "./vendor/three/addons/",
+        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797230155575",
+        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797230155575",
+        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797230155575",
+        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797230155575",
+        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797230155575",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797230155575",
+        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797230155575"
+    }
+}
+</script>
+</head>
+
+<body>
+<div id="boot">
+    <div class="boot-inner">
+        <div class="boot-logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5">
+                <path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/>
+                <path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/>
+            </svg>
+        </div>
+        <div class="boot-title">3d<span>Baroque</span></div>
+        <div class="boot-sub">CAD · modelowanie · druk 3D</div>
+        <div class="boot-bar"><i></i></div>
+    </div>
+</div>
+
+<div id="app">
+    <header id="menubar">
+        <div class="brand">
+            <div class="brand-mark">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/>
+                    <path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/>
+                </svg>
+            </div>
+            <div>
+                <div class="brand-name">3d<span>Baroque</span></div>
+                <div class="brand-sub">CAD · druk 3D</div>
+            </div>
+        </div>
+
+        <nav class="menus">
+            <div class="menu">
+                <button class="menu-btn">Plik</button>
+                <div class="dropdown">
+                    <button data-action="file-new"><span>Nowa scena</span><span class="sc">Ctrl+N</span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="file-import"><span>Importuj STL…</span><span class="sc">Ctrl+I</span></button>
+                    <button data-action="file-export"><span>Eksportuj STL…</span><span class="sc">Ctrl+E</span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="file-save"><span>Zapisz projekt (.json)</span><span class="sc">Ctrl+S</span></button>
+                    <button data-action="file-load"><span>Wczytaj projekt…</span><span class="sc">Ctrl+O</span></button>
+                </div>
+            </div>
+            <div class="menu">
+                <button class="menu-btn">Edycja</button>
+                <div class="dropdown">
+                    <button data-action="edit-undo"><span>Cofnij</span><span class="sc">Ctrl+Z</span></button>
+                    <button data-action="edit-redo"><span>Ponów</span><span class="sc">Ctrl+Shift+Z</span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="edit-duplicate"><span>Duplikuj obiekt</span><span class="sc">Ctrl+D</span></button>
+                    <button data-action="edit-delete"><span>Usuń obiekt</span><span class="sc">Delete</span></button>
+                    <button data-action="edit-deselect"><span>Usuń zaznaczenie</span><span class="sc">Esc</span></button>
+                </div>
+            </div>
+            <div class="menu">
+                <button class="menu-btn">Widok</button>
+                <div class="dropdown">
+                    <button data-action="view-persp"><span>Perspektywa</span><span class="sc">1</span></button>
+                    <button data-action="view-top"><span>Góra / Top</span><span class="sc">2</span></button>
+                    <button data-action="view-bottom"><span>Dół / Bottom</span><span class="sc">3</span></button>
+                    <button data-action="view-front"><span>Przód / Front</span><span class="sc">4</span></button>
+                    <button data-action="view-back"><span>Tył / Back</span><span class="sc">5</span></button>
+                    <button data-action="view-left"><span>Lewa / Left</span><span class="sc">6</span></button>
+                    <button data-action="view-right"><span>Prawa / Right</span><span class="sc">7</span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="view-fit"><span>Dopasuj widok do obiektu</span><span class="sc">F</span></button>
+                    <button data-action="view-grid"><span>Siatka</span><span class="sc">G</span></button>
+                    <button data-action="view-bed"><span>Pole robocze druku</span><span class="sc"></span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="shading-edges"><span>Cieniowanie + krawędzie</span></button>
+                    <button data-action="shading-shaded"><span>Tylko cieniowanie</span></button>
+                    <button data-action="shading-wire"><span>Szkielet (wireframe)</span></button>
+                </div>
+            </div>
+            <div class="menu">
+                <button class="menu-btn">Twórz</button>
+                <div class="dropdown">
+                    <div class="dd-label">Bryły</div>
+                    <button data-action="create-box"><span>Prostopadłościan</span></button>
+                    <button data-action="create-cylinder"><span>Walec</span></button>
+                    <button data-action="create-sphere"><span>Kula</span></button>
+                    <button data-action="create-cone"><span>Stożek</span></button>
+                    <button data-action="create-torus"><span>Torus</span></button>
+                    <button data-action="create-washer"><span>Pierścień</span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="tab-create"><span>Wyciąganie z kształtu 2D…</span></button>
+                    <button data-action="tab-create-poly"><span>Rysuj profil na siatce…</span></button>
+                </div>
+            </div>
+            <div class="menu">
+                <button class="menu-btn">Pomoce</button>
+                <div class="dropdown">
+                    <button data-action="help"><span>Skróty klawiszowe</span><span class="sc">?</span></button>
+                    <button data-action="help"><span>O programie 3dBaroque</span></button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="menubar-right">
+            <span class="unit-badge">Jednostki: <b>mm</b> · Z do góry</span>
+            <button class="icon-round" id="btn-help" title="Pomoc i skróty klawiszowe (?)">?</button>
+        </div>
+    </header>
+
+    <div id="toolbar">
+        <button class="tool-btn active" data-tool="select" title="Zaznacz (Q)">
+            <svg viewBox="0 0 24 24"><path d="M5 3.5 18.5 12l-5.4 1.2L10.4 19z"/></svg>
+            <span class="lbl">Zaznacz</span>
+        </button>
+        <button class="tool-btn" data-tool="move" title="Przesuń (W)">
+            <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>
+            <span class="lbl">Przesuń</span>
+        </button>
+        <button class="tool-btn" data-tool="rotate" title="Obróć (E)">
+            <svg viewBox="0 0 24 24"><path d="M20.2 12a8.2 8.2 0 1 1-2.4-5.8"/><path d="M20 3.5V9h-5.5"/></svg>
+            <span class="lbl">Obróć</span>
+        </button>
+        <button class="tool-btn" data-tool="scale" title="Skaluj (R)">
+            <svg viewBox="0 0 24 24"><path d="M4 20 20 4M12 4h8v8"/><path d="M4 13v7h7"/></svg>
+            <span class="lbl">Skaluj</span>
+        </button>
+
+        <div class="tb-sep"></div>
+
+        <button class="icon-btn" id="btn-undo" title="Cofnij (Ctrl+Z)">
+            <svg viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M3.5 13a8.5 8.5 0 1 0 2.5-7"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-redo" title="Ponów (Ctrl+Shift+Z)">
+            <svg viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M20.5 13a8.5 8.5 0 1 1-2.5-7"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-duplicate" title="Duplikuj (Ctrl+D)">
+            <svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-delete" title="Usuń zaznaczony obiekt (Delete)" style="color:#c9857e;">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+        </button>
+
+        <div class="tb-sep"></div>
+
+        <div class="segmented" id="view-group">
+            <button data-view="persp" title="Perspektywa (1)">Persp.</button>
+            <button data-view="top" title="Widok z góry — rzut ortograficzny (2)">Góra</button>
+            <button data-view="bottom" title="Widok z dołu — rzut ortograficzny (3)">Dół</button>
+            <button data-view="front" title="Widok z przodu — rzut ortograficzny (4)">Przód</button>
+            <button data-view="back" title="Widok z tyłu — rzut ortograficzny (5)">Tył</button>
+            <button data-view="left" title="Widok z lewej — rzut ortograficzny (6)">Lewa</button>
+            <button data-view="right" title="Widok z prawej — rzut ortograficzny (7)">Prawa</button>
+        </div>
+
+        <div class="tb-sep"></div>
+
+        <div class="snap-wrap">
+            <button class="tool-btn active" id="btn-snap" title="Włącz/wyłącz przyciąganie do siatki">
+                <svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h4M14 8h4"/><path d="M12 18v3"/></svg>
+                <span class="lbl" id="snap-label">Siatka: 1 mm</span>
+            </button>
+            <select id="snap-size" class="mini-select" title="Krok przyciągania">
+                <option value="0.1">0.1 mm</option>
+                <option value="0.5">0.5 mm</option>
+                <option value="1" selected>1 mm</option>
+                <option value="5">5 mm</option>
+                <option value="10">10 mm</option>
+            </select>
+        </div>
+
+        <div class="spacer"></div>
+
+        <button class="btn" id="btn-import" title="Wczytaj model STL do sceny (Ctrl+I)">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>
+            Import STL
+        </button>
+        <button class="btn btn-primary" id="btn-export" title="Eksportuj zaznaczony obiekt lub całą scenę do STL (Ctrl+E)">
+            <svg viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 5h16"/></svg>
+            Eksport STL
+        </button>
+    </div>
+
+    <main id="workspace">
+        <section id="viewport-container">
+            <div id="viewport-label" class="vp-chip">
+                <b>Perspektywa</b><span class="vp-tag">PERSP</span><span class="vp-dot">•</span><span class="vp-gridinfo">siatka 10 mm</span>
+            </div>
+
+            <div id="profile-draw-hud" class="vp-chip">
+                <span class="pdh-dot"></span>
+                <b>Rysowanie profilu</b>
+                <span class="pdh-plane" id="profile-draw-plane">XY</span>
+                <span class="pdh-coords" id="profile-draw-coords">X — · Y —</span>
+                <span class="pdh-hint">LPM: punkt · dwuklik: twardy ↔ gładki · Esc: koniec</span>
+            </div>
+
+            <div id="viewport-tools">
+                <button class="vp-tool active" id="vp-grid" title="Pokaż / ukryj siatkę (G)">
+                    <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
+                </button>
+                <button class="vp-tool" id="vp-bed" title="Pokaż / ukryj pole robocze drukarki">
+                    <svg viewBox="0 0 24 24"><path d="M4 6.5 12 3l8 3.5-8 3.5z"/><path d="M4 6.5v10L12 20l8-3.5v-10"/><path d="M12 10v10"/></svg>
+                </button>
+                <div class="vp-tool-sep"></div>
+                <button class="vp-tool" id="vp-draw" title="Rysuj profil na siatce głównego widoku">
+                    <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>
+                </button>
+                <div class="vp-tool-sep"></div>
+                <button class="vp-tool active" data-shading="edges" title="Cieniowanie z krawędziami">
+                    <svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+                </button>
+                <button class="vp-tool" data-shading="shaded" title="Tylko cieniowanie">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>
+                </button>
+                <button class="vp-tool" data-shading="wire" title="Szkielet (wireframe)">
+                    <svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M4 16.5l8-9 8 9"/></svg>
+                </button>
+            </div>
+
+            <div id="empty-hint">
+                <div class="empty-card">
+                    <div class="empty-icon">
+                        <svg viewBox="0 0 24 24"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/><path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/></svg>
+                    </div>
+                    <h2>Scena jest pusta</h2>
+                    <p>Dodaj bryłę z panelu po prawej stronie lub wczytaj istniejący model STL. Wszystkie wymiary podawane są w milimetrach.</p>
+                    <div class="empty-actions">
+                        <button class="btn btn-accent" id="empty-add-box">Dodaj prostopadłościan</button>
+                        <button class="btn" id="empty-import">Wczytaj STL</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="dimensions-overlay">
+                <div class="dim-title" id="dim-title">Scena</div>
+                <div class="dim-grid">
+                    <div class="dim-item"><span>X</span><b class="x" id="dim-x">—</b></div>
+                    <div class="dim-item"><span>Y</span><b class="y" id="dim-y">—</b></div>
+                    <div class="dim-item"><span>Z</span><b class="z" id="dim-z">—</b></div>
+                    <div class="dim-item"><span>Objętość</span><b class="vol" id="dim-vol">—</b></div>
+                </div>
+            </div>
+
+            <svg id="axis-indicator" viewBox="0 0 80 80">
+                <line x1="40" y1="46" x2="66" y2="52" stroke="#e0645a" stroke-width="1.7"/>
+                <line x1="40" y1="46" x2="18" y2="57" stroke="#75c283" stroke-width="1.7"/>
+                <line x1="40" y1="46" x2="40" y2="14" stroke="#6da8e8" stroke-width="1.7"/>
+                <circle cx="40" cy="46" r="2.2" fill="#d9dee4"/>
+                <text x="69" y="55" fill="#e0645a" font-size="8" font-family="monospace" font-weight="700">X</text>
+                <text x="8" y="59" fill="#75c283" font-size="8" font-family="monospace" font-weight="700">Y</text>
+                <text x="38" y="10" fill="#6da8e8" font-size="8" font-family="monospace" font-weight="700">Z</text>
+            </svg>
+        </section>
+
+        <aside id="command-panel">
+            <div class="tabs">
+                <button class="tab active" data-tab="create">Twórz</button>
+                <button class="tab" data-tab="modify">Modyfikuj</button>
+                <button class="tab" data-tab="boolean">Boolean</button>
+                <button class="tab" data-tab="print">Druk 3D</button>
+            </div>
+
+            <div class="panel-content active" id="tab-create">
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Bryły podstawowe</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="prim-grid" id="prim-grid">
+                            <button class="prim-btn active" data-prim="box">
+                                <svg viewBox="0 0 24 24"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/><path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/></svg>
+                                Prostopadłościan
+                            </button>
+                            <button class="prim-btn" data-prim="cylinder">
+                                <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="6" ry="2.6"/><path d="M6 6v12c0 1.4 2.7 2.6 6 2.6s6-1.2 6-2.6V6"/><ellipse cx="12" cy="18" rx="6" ry="2.6"/></svg>
+                                Walec
+                            </button>
+                            <button class="prim-btn" data-prim="sphere">
+                                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2"/><path d="M12 3.5v17"/></svg>
+                                Kula
+                            </button>
+                            <button class="prim-btn" data-prim="cone">
+                                <svg viewBox="0 0 24 24"><path d="M12 3 5.5 18.5"/><path d="M12 3l6.5 15.5"/><ellipse cx="12" cy="18.5" rx="6.5" ry="2.6"/></svg>
+                                Stożek
+                            </button>
+                            <button class="prim-btn" data-prim="torus">
+                                <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="6"/><ellipse cx="12" cy="12" rx="4.5" ry="2.4"/></svg>
+                                Torus
+                            </button>
+                            <button class="prim-btn" data-prim="washer">
+                                <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="6"/><ellipse cx="12" cy="12" rx="4.5" ry="2.4"/><path d="M3 12v3c0 2 4 3.6 9 3.6s9-1.6 9-3.6v-3"/></svg>
+                                Pierścień
+                            </button>
+                        </div>
+                        <div class="field-label" style="margin-top:8px;">Parametry</div>
+                        <div id="prim-params"></div>
+                        <button class="ui-btn accent full" id="btn-create-prim" style="margin-top:6px;">Utwórz</button>
+                    </div>
+                </div>
+
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Profil z punktów (CAD)</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="profile-editor">
+                            <button class="ui-btn accent full" id="btn-profile-draw">
+                                <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>
+                                <span id="btn-profile-draw-label">Rysuj na siatce</span>
+                            </button>
+                            <div class="profile-plane">
+                                <span>Płaszczyzna szkicu</span>
+                                <b id="profile-plane-label">XY</b>
+                                <span class="plane-note" id="profile-plane-note">zgodna z widokiem</span>
+                            </div>
+                            <div class="profile-topbar">
+                                <span class="profile-count" id="profile-count">0 punktów</span>
+                                <span class="profile-cursor" id="profile-cursor">X — · Y —</span>
+                                <button class="ui-btn mini" id="btn-profile-fit" title="Dopasuj widok do punktów">Dopasuj</button>
+                                <button class="ui-btn mini" id="btn-profile-clear" title="Usuń wszystkie punkty">Wyczyść</button>
+                            </div>
+                            <div class="profile-selection" id="profile-selection" hidden>
+                                <div class="profile-selrow">
+                                    <span class="profile-selname" id="profile-selname">Punkt 1</span>
+                                    <div class="seg-toggle">
+                                        <button class="ui-btn mini" data-profile-mode="sharp" title="Twardy wierzchołek — ostre załamanie linii">Twardy</button>
+                                        <button class="ui-btn mini" data-profile-mode="smooth" title="Gładki punkt — zaokrąglony łuk">Gładki</button>
+                                    </div>
+                                    <button class="ui-btn mini danger" id="btn-profile-del" title="Usuń zaznaczony punkt">Usuń</button>
+                                </div>
+                                <div class="profile-xy">
+                                    <label><span data-profile-axis="u">X</span> <input type="number" id="profile-x" step="1"></label>
+                                    <label><span data-profile-axis="v">Y</span> <input type="number" id="profile-y" step="1"></label>
+                                </div>
+                            </div>
+                            <div class="profile-hint">Rysujesz na siatce głównego widoku: <b>LPM</b> dodaje punkt, przeciąganie przesuwa, <b>dwuklik</b> zmienia twardy ↔ gładki.</div>
+                            <button class="ui-btn full" id="btn-profile-close">Zamknij profil</button>
+                            <div class="field-row" style="margin-top:2px;">
+                                <label>Grubość wyciągnięcia (mm)</label>
+                                <input type="number" id="poly-h" value="8" min="0.1" step="1">
+                            </div>
+                            <button class="ui-btn accent full" id="btn-create-poly" disabled>Wyciągnij bryłę</button>
+                            <div class="profile-divider"></div>
+                            <div class="revolve-axis">
+                                <span>Modelowanie przez obrót</span>
+                                <div class="seg-toggle" id="revolve-axis-toggle">
+                                    <button class="ui-btn mini active" data-revolve-axis="u" title="Obrót profilu wokół pierwszej osi płaszczyzny szkicu"><span data-revolve-axis-label="u">Oś X</span></button>
+                                    <button class="ui-btn mini" data-revolve-axis="v" title="Obrót profilu wokół drugiej osi płaszczyzny szkicu"><span data-revolve-axis-label="v">Oś Y</span></button>
+                                    <button class="ui-btn mini" data-revolve-axis="n" title="Obrót profilu wokół osi prostopadłej do szkicu"><span data-revolve-axis-label="n">Oś Z</span></button>
+                                </div>
+                            </div>
+                            <div class="field-row">
+                                <label>Kąt obrotu (°)</label>
+                                <input type="number" id="revolve-angle" value="360" min="1" max="360" step="5">
+                            </div>
+                            <button class="ui-btn full" id="btn-create-revolve" disabled>
+                                <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v5h-5"/><circle cx="12" cy="12" r="2.2"/></svg>
+                                Wyciągnij przez obrót
+                            </button>
+                            <div class="profile-hint" id="revolve-hint">Profil musi leżeć po jednej stronie osi obrotu · 360° to pełny obrót.</div>
+                            <div class="profile-status" id="profile-status">Kliknij „Rysuj na siatce”, aby dodać pierwszy punkt.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-content" id="tab-modify">
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Obiekty na scenie</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div id="scene-list"></div>
+                    </div>
+                </div>
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Właściwości obiektu</div>
+                    </div>
+                    <div class="rollout-body" id="modify-content">
+                        <div class="panel-empty">
+                            <div class="pe-icon"><svg viewBox="0 0 24 24"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/><path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/></svg></div>
+                            <b>Brak zaznaczenia</b>
+                            <span>Wybierz obiekt w widoku lub na liście powyżej.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-content" id="tab-boolean">
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Operacje boole'owskie (CSG)</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="bool-flow">
+                            <div class="bool-step"><span class="n">A</span><span>Obiekt główny: <b class="bool-a" id="bool-a-name">— brak zaznaczenia —</b></span></div>
+                            <div class="bool-step" style="align-items:flex-start;"><span class="n">B</span><div style="flex:1;"><div style="margin-bottom:4px;">Obiekt narzędzia:</div><select id="bool-b-select" style="width:100%;"></select></div></div>
+                        </div>
+                        <div class="bool-actions">
+                            <button class="ui-btn" data-bool="union">Suma (A + B) — połącz</button>
+                            <button class="ui-btn" data-bool="subtract">Różnica (A − B) — wytnij otwór</button>
+                            <button class="ui-btn" data-bool="intersect">Część wspólna (A ∩ B)</button>
+                        </div>
+                        <div class="info-box" style="margin-top:7px;">Operacja zastąpi oba obiekty jednym wynikiem. Wynik możesz cofnąć skrótem <b>Ctrl+Z</b>. Dla pewnego wyniku używaj brył zamkniętych.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-content" id="tab-print">
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Pliki STL</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="action-grid">
+                            <button class="ui-btn" id="btn-import-stl">
+                                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg> Import STL
+                            </button>
+                            <button class="ui-btn green" id="btn-export-stl-panel">
+                                <svg viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 5h16"/></svg> Eksport STL
+                            </button>
+                        </div>
+                        <div class="field-row" style="margin-top:7px;">
+                            <label>Zakres eksportu</label>
+                            <select id="print-scope">
+                                <option value="selected">Zaznaczony obiekt</option>
+                                <option value="all">Cała scena</option>
+                            </select>
+                        </div>
+                        <div class="hint" style="margin-top:5px;">Plik STL zapisywany jest w milimetrach. Krawędzie i siatka nie trafiają do pliku.</div>
+                    </div>
+                </div>
+
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Pole robocze drukarki</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="form-row">
+                            <label><input type="checkbox" id="bed-visible"> Pokaż pole robocze</label>
+                        </div>
+                        <div class="bed-grid">
+                            <div class="bed-field"><label>X (mm)</label><input type="number" id="bed-width" value="220" min="10" step="10"></div>
+                            <div class="bed-field"><label>Y (mm)</label><input type="number" id="bed-depth" value="220" min="10" step="10"></div>
+                            <div class="bed-field"><label>Z (mm)</label><input type="number" id="bed-height" value="250" min="10" step="10"></div>
+                        </div>
+                        <button class="ui-btn full" id="btn-fit-bed" style="margin-top:6px;">Dopasuj zaznaczone do pola</button>
+                    </div>
+                </div>
+
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Przygotowanie do druku</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div id="print-stats"><div class="hint">Zaznacz obiekt, aby zobaczyć statystyki.</div></div>
+                        <div class="action-grid" style="margin-top:7px;">
+                            <button class="ui-btn" id="btn-drop">Na podłoże</button>
+                            <button class="ui-btn" id="btn-center">Wyśrodkuj XY</button>
+                        </div>
+                        <div class="field-row" style="margin-top:7px;">
+                            <label>Skala modelu (%)</label>
+                            <input type="number" id="scale-percent" value="100" min="1" max="1000" step="5">
+                        </div>
+                        <button class="ui-btn full" id="btn-apply-scale" style="margin-top:3px;">Zastosuj skalę i połóż na podłożu</button>
+                    </div>
+                </div>
+
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Analiza siatki</div>
+                    </div>
+                    <div class="rollout-body">
+                        <button class="ui-btn full" id="btn-analyze">Sprawdź szczelność siatki</button>
+                        <div id="analysis-result" style="margin-top:7px;"><div class="hint">Zaznacz obiekt i uruchom analizę, aby sprawdzić, czy model nadaje się do druku 3D.</div></div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <footer id="status-bar">
+        <div id="status-selection"><span class="dot"></span><span id="status-name">Brak zaznaczenia</span></div>
+        <div class="status-sep"></div>
+        <span class="status-label">Pozycja</span>
+        <div class="coord"><span class="axis axis-x">X</span><input type="number" id="pos-x" step="1" disabled></div>
+        <div class="coord"><span class="axis axis-y">Y</span><input type="number" id="pos-y" step="1" disabled></div>
+        <div class="coord"><span class="axis axis-z">Z</span><input type="number" id="pos-z" step="1" disabled></div>
+        <div class="status-sep"></div>
+        <div class="snap-mini"><span class="status-label">Snap</span><select id="snap-size-bar" class="mini-select"><option value="0.1">0.1</option><option value="0.5">0.5</option><option value="1" selected>1</option><option value="5">5</option><option value="10">10</option></select><span style="color:#6f7881;font-size:9px;">mm</span></div>
+        <div class="spacer"></div>
+        <span id="status-dims">—</span>
+        <div class="status-sep"></div>
+        <span id="status-tris">0 trójkątów</span>
+    </footer>
+</div>
+
+<div id="toasts"></div>
+
+<div id="help-modal" class="modal-backdrop">
+    <div class="modal">
+        <div class="modal-head">
+            <h3>3dBaroque — pomoc i skróty</h3>
+            <button class="x" id="modal-close" title="Zamknij">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="help-grid">
+                <div class="help-col">
+                    <h4>Nawigacja w widoku</h4>
+                    <div class="help-row"><span>Obrót kamery</span><span><kbd>PPM</kbd> lub <kbd>Shift</kbd>+<kbd>LPM</kbd></span></div>
+                    <div class="help-row"><span>Przesuwanie</span><span><kbd>ŚPM</kbd></span></div>
+                    <div class="help-row"><span>Zoom</span><span><kbd>Kółko</kbd></span></div>
+                    <div class="help-row"><span>Zaznacz obiekt</span><span><kbd>LPM</kbd></span></div>
+                    <div class="help-row"><span>Dopasuj widok</span><span><kbd>F</kbd></span></div>
+                    <div class="help-row"><span>Persp. / Góra / Dół / Przód / Tył / Lewa / Prawa</span><span><kbd>1</kbd>–<kbd>7</kbd></span></div>
+                    <div class="help-row"><span>Siatka</span><span><kbd>G</kbd></span></div>
+                </div>
+                <div class="help-col">
+                    <h4>Narzędzia i edycja</h4>
+                    <div class="help-row"><span>Zaznaczanie / Przesuwanie</span><span><kbd>Q</kbd><kbd>W</kbd></span></div>
+                    <div class="help-row"><span>Obrót / Skalowanie</span><span><kbd>E</kbd><kbd>R</kbd></span></div>
+                    <div class="help-row"><span>Cofnij / Ponów</span><span><kbd>Ctrl+Z</kbd><kbd>Ctrl+Shift+Z</kbd></span></div>
+                    <div class="help-row"><span>Duplikuj / Usuń</span><span><kbd>Ctrl+D</kbd><kbd>Del</kbd></span></div>
+                    <div class="help-row"><span>Profil na siatce — dodaj / przesuń</span><span><kbd>LPM</kbd> / przeciągnij</span></div>
+                    <div class="help-row"><span>Punkt twardy ↔ gładki</span><span><kbd>Dwuklik</kbd></span></div>
+                    <div class="help-row"><span>Zakończ rysowanie profilu</span><span><kbd>Esc</kbd></span></div>
+                    <div class="help-row"><span>Profil → bryła obrotowa</span><span>oś + kąt (domyślnie 360°)</span></div>
+                    <div class="help-row"><span>Import STL</span><span><kbd>Ctrl+I</kbd></span></div>
+                    <div class="help-row"><span>Eksport STL</span><span><kbd>Ctrl+E</kbd></span></div>
+                    <div class="help-row"><span>Zapisz / wczytaj projekt</span><span><kbd>Ctrl+S</kbd><kbd>Ctrl+O</kbd></span></div>
+                </div>
+            </div>
+            <div class="help-note">
+                <b>Przepływ pracy:</b> Twórz → Modyfikuj → Boolean → Druk 3D. Świat pracuje w milimetrach z osią <b>Z skierowaną do góry</b>, co odpowiada orientacji modeli do druku 3D. STL jest importowany i eksportowany bez zmiany skali. Przed eksportem użyj <b>Analizy siatki</b>, aby sprawdzić szczelność modelu.
+            </div>
+        </div>
+    </div>
+</div>
+
+<input type="file" id="file-stl" accept=".stl" hidden>
+<input type="file" id="file-project" accept=".json,.baroque" hidden>
+
+<script src="js/boot.js?v=1797230155575"></script>
+<script type="module" src="js/app.js?v=1797230155575"></script>
+</body>
+</html>
