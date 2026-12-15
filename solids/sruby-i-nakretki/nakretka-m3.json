@@ -1,0 +1,37 @@
+{
+  "id": "nakretka-m3",
+  "name": "Nakrętka sześciokątna M3",
+  "category": "Śruby i nakrętki",
+  "description": "Nakrętka sześciokątna M3 (AF 5,5 mm) powiększona o luz. Gwint zastąpiony otworem cylindrycznym. Do wycinania gniazd operacjami bool.",
+  "color": "#a8b4be",
+  "icon": "<path d=\"M12 2.8 19 6.9v10.2L12 21.2 5 17.1V6.9z\"/><circle cx=\"12\" cy=\"12\" r=\"3.4\"/>",
+  "order": 30,
+  "params": [
+    {
+      "key": "luz",
+      "label": "Luz (mm)",
+      "default": 0.25,
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+    }
+  ],
+  "geometry": {
+    "type": "csg",
+    "operation": "subtract",
+    "a": {
+      "type": "cylinder",
+      "r": "(5.5 + 2 * luz) / (2 * cos(pi / 6))",
+      "h": "2.4 + luz",
+      "seg": 6,
+      "position": [0, 0, "(2.4 + luz) / 2"]
+    },
+    "b": {
+      "type": "cylinder",
+      "r": "1.5 + luz",
+      "h": "2.4 + luz + 2",
+      "seg": 40,
+      "position": [0, 0, "(2.4 + luz) / 2"]
+    }
+  }
+}

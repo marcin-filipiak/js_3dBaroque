@@ -1,0 +1,39 @@
+{
+  "id": "sruba-m3x10",
+  "name": "Śruba M3×10 z łbem cylindrycznym",
+  "category": "Śruby i nakrętki",
+  "description": "Śruba M3×10 z łbem cylindrycznym (ISO 4762) powiększona o luz. Gwint zastąpiony walcem. Do wycinania miejsca operacjami bool.",
+  "color": "#9fb0bf",
+  "icon": "<rect x=\"8.5\" y=\"2.5\" width=\"7\" height=\"3.2\" rx=\"0.6\"/><path d=\"M10 5.7v15.8M14 5.7v15.8M10 9h4M10 12h4M10 15h4M10 18h4\"/>",
+  "order": 10,
+  "params": [
+    {
+      "key": "luz",
+      "label": "Luz (mm)",
+      "default": 0.25,
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+    }
+  ],
+  "geometry": {
+    "type": "csg",
+    "operation": "union",
+    "children": [
+      {
+        "type": "cylinder",
+        "r": "2.75 + luz",
+        "h": "3 + luz",
+        "seg": 48,
+        "position": [0, 0, "(3 + luz) / 2"]
+      },
+      {
+        "type": "cylinder",
+        "r": "1.5 + luz",
+        "h": "10 + (3 + luz)",
+        "seg": 40,
+        "position": [0, 0, "((3 + luz) - 10) / 2"]
+      }
+    ]
+  }
+}

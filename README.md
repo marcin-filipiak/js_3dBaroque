@@ -67,7 +67,8 @@ Wykorzystane biblioteki:
 │   ├── index.json          # lista plików brył
 │   ├── podstawowe/         # prostopadłościan, walec, kula, stożek, torus, pierścień
 │   ├── ramki/
-│   └── elementy-ozdobne/   # przykładowe bryły i kategorie
+│   ├── elementy-ozdobne/   # przykładowe bryły i kategorie
+│   └── sruby-i-nakretki/   # śruby M3 i nakrętki sześciokątne (narzędzia do bool)
 ├── vendor/
 │   ├── three/              # three.js + używane addony
 │   ├── three-bvh-csg/
@@ -91,6 +92,8 @@ Wszystkie bryły — także podstawowe — leżą w katalogu `solids/`. Aplikacj
 ```
 
 Bryły podstawowe są w `solids/podstawowe/`. Można je edytować jak każdą inną definicję — zmiana parametrów domyślnych albo geometrii w pliku zmienia bryłę pojawiającą się w panelu.
+
+Katalog `solids/sruby-i-nakretki/` zawiera śruby M3×10 i M3×20 z łbem cylindrycznym, nakrętkę sześciokątną M3 oraz ich złożenia. Służą do wycinania miejsca operacjami bool: gwint jest uproszczony do walca, a wymiary zewnętrzne są powiększone o parametr `luz` (domyślnie 0,25 mm).
 
 Każdy plik opisuje jedną bryłę. Kategoria jest polem w pliku bryły — nowe kategorie tworzą się automatycznie. Kolejność kategorii w panelu odpowiada kolejności pierwszego wystąpienia w `index.json`, a kolejność brył w kategorii można ustawić polem `order`.
 

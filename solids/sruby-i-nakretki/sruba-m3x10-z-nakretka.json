@@ -1,0 +1,46 @@
+{
+  "id": "sruba-m3x10-z-nakretka",
+  "name": "Śruba M3×10 z nakrętką",
+  "category": "Śruby i nakrętki",
+  "description": "Śruba M3×10 z łbem cylindrycznym i nakrętką sześciokątną M3 na końcu gwintu. Powiększone o luz; do wycinania miejsca operacjami bool.",
+  "color": "#93a5b5",
+  "icon": "<rect x=\"9\" y=\"2.5\" width=\"6\" height=\"3\" rx=\"0.6\"/><path d=\"M10.5 5.5v12M13.5 5.5v12M10.5 9h3M10.5 12h3\"/><path d=\"M5.8 17.3 8.5 15.2l2.7 2.1-2.7 2.1z\"/><path d=\"M12.8 17.3 15.5 15.2l2.7 2.1-2.7 2.1z\"/>",
+  "order": 40,
+  "params": [
+    {
+      "key": "luz",
+      "label": "Luz (mm)",
+      "default": 0.25,
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+    }
+  ],
+  "geometry": {
+    "type": "csg",
+    "operation": "union",
+    "children": [
+      {
+        "type": "cylinder",
+        "r": "2.75 + luz",
+        "h": "3 + luz",
+        "seg": 48,
+        "position": [0, 0, "(3 + luz) / 2"]
+      },
+      {
+        "type": "cylinder",
+        "r": "1.5 + luz",
+        "h": "10 + (3 + luz)",
+        "seg": 40,
+        "position": [0, 0, "((3 + luz) - 10) / 2"]
+      },
+      {
+        "type": "cylinder",
+        "r": "(5.5 + 2 * luz) / (2 * cos(pi / 6))",
+        "h": "2.4 + luz",
+        "seg": 6,
+        "position": [0, 0, "-10 + (2.4 + luz) / 2"]
+      }
+    ]
+  }
+}

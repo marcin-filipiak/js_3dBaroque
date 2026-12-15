@@ -9,6 +9,11 @@
     "podstawowe/pierscien.json",
     "ramki/ramka-prosta.json",
     "elementy-ozdobne/rozetka.json",
-    "elementy-ozdobne/gwiazda.json"
+    "elementy-ozdobne/gwiazda.json",
+    "sruby-i-nakretki/sruba-m3x10.json",
+    "sruby-i-nakretki/sruba-m3x20.json",
+    "sruby-i-nakretki/nakretka-m3.json",
+    "sruby-i-nakretki/sruba-m3x10-z-nakretka.json",
+    "sruby-i-nakretki/sruba-m3x20-z-nakretka.json"
   ]
 }
