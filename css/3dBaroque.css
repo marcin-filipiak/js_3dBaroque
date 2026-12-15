@@ -113,9 +113,18 @@ svg { display: block; }
     background: transparent; text-align: left; padding: 6px 9px; border-radius: 3px; color: #cbd1d7;
 }
 .dropdown button:hover { background: #3a4046; color: #fff; }
-.dropdown button .sc { color: #737c85; font-size: 10px; font-family: var(--mono); }
+.dropdown a {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    background: transparent; text-align: left; padding: 6px 9px; border-radius: 3px;
+    color: #cbd1d7; text-decoration: none;
+}
+.dropdown a:hover { background: #3a4046; color: #fff; }
+.dropdown button .sc, .dropdown a .sc { color: #737c85; font-size: 10px; font-family: var(--mono); }
+.dropdown .dd-link { color: #cbd1d7; }
+.dropdown .dd-link .sc { color: var(--accent); }
 .dropdown .dd-sep { height: 1px; background: #3a4046; margin: 4px 5px; }
 .dropdown .dd-label { padding: 5px 9px 3px; color: #6f7881; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
+.dropdown .dd-info { padding: 5px 9px; color: #6f7881; font-size: 11px; }
 
 .menubar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .unit-badge {
@@ -131,6 +140,7 @@ svg { display: block; }
     display: grid; place-items: center; font-weight: 700;
 }
 .menubar-right .icon-round:hover { background: #3a4046; color: #fff; }
+.menubar-right .icon-round svg { width: 15px; height: 15px; fill: currentColor; }
 
 /* ---------- PASEK NARZĘDZI ---------- */
 #toolbar {
@@ -441,6 +451,42 @@ svg { display: block; }
 #profile-draw-hud .pdh-coords { font-family: var(--mono); font-size: 9.5px; color: #b9c1c9; white-space: nowrap; }
 #profile-draw-hud .pdh-hint { font-size: 9.5px; color: #7d868f; white-space: nowrap; }
 
+#ruler-hud {
+    bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 8px; padding: 6px 10px 6px 12px; max-width: calc(100% - 32px);
+    pointer-events: none; z-index: 22;
+    border-color: rgba(229, 138, 43, .35);
+    box-shadow: 0 3px 18px #0007, 0 0 0 1px rgba(229, 138, 43, .12);
+}
+#ruler-hud.visible { display: flex; }
+#ruler-hud .ruler-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent); flex-shrink: 0;
+}
+#ruler-hud b { color: #fff; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+#ruler-hud .ruler-value { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent-hi); white-space: nowrap; }
+#ruler-hud .ruler-delta { font-family: var(--mono); font-size: 9.5px; color: #b9c1c9; white-space: nowrap; }
+#ruler-hud .ruler-hint { font-size: 9.5px; color: #7d868f; white-space: nowrap; }
+#ruler-hud .ruler-clear {
+    pointer-events: auto; margin-left: 2px; padding: 3px 9px;
+    border: 1px solid #6b4a1d; border-radius: 3px;
+    background: #4a3518; color: #ffc27a; font-size: 10px; line-height: 1.3;
+}
+#ruler-hud .ruler-clear:hover:not(:disabled) { background: #5b411d; color: #fff; }
+#ruler-hud .ruler-clear:disabled { opacity: .35; cursor: default; }
+
+#ruler-label {
+    position: absolute; z-index: 22; display: none;
+    transform: translate(-50%, -50%);
+    padding: 3px 8px; border-radius: 4px;
+    background: rgba(15, 17, 20, .88);
+    border: 1px solid rgba(229, 138, 43, .55);
+    color: var(--accent-hi); font-family: var(--mono); font-size: 11px; font-weight: 600;
+    white-space: nowrap; pointer-events: none; box-shadow: 0 3px 10px #0007;
+}
+#ruler-label.visible { display: block; }
+
 /* ---------- SZYBKIE TWORZENIE ---------- */
 .prim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .prim-btn {
@@ -452,6 +498,13 @@ svg { display: block; }
 .prim-btn:hover { background: linear-gradient(#424950, #343a40); color: #fff; border-color: #4a5158; }
 .prim-btn svg { width: 23px; height: 23px; fill: none; stroke: #a8b1b9; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .prim-btn:hover svg { stroke: var(--accent-hi); }
+#custom-solid-groups .prim-btn { line-height: 1.15; overflow: hidden; }
+.solid-category-label {
+    margin-top: 10px !important;
+    color: #9fb7c6;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+}
 
 /* ---------- FORMULARZE ---------- */
 .field-row { display: grid; grid-template-columns: 1fr 104px; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -625,6 +678,9 @@ kbd {
 }
 .help-note { margin-top: 15px; padding: 9px 11px; border-radius: 4px; background: #1d2124; border: 1px solid #333a40; color: #9099a1; font-size: 10px; line-height: 1.65; }
 .help-note b { color: #d0d6dc; }
+.help-repo { margin-top: 10px; text-align: center; font-size: 10.5px; color: #8a939c; }
+.help-repo a { color: var(--accent-hi); text-decoration: none; font-family: var(--mono); }
+.help-repo a:hover { text-decoration: underline; }
 
 /* ---------- SCROLLBAR ---------- */
 ::-webkit-scrollbar { width: 9px; height: 9px; }

@@ -1,0 +1,60 @@
+{
+  "id": "rozetka",
+  "name": "Rozetka ozdobna",
+  "category": "Elementy ozdobne",
+  "description": "Walec z pierścieniem i kulą na szczycie. Przykład łączenia kilku brył operacją union.",
+  "color": "#a7b8c8",
+  "order": 10,
+  "params": [
+    {
+      "key": "srednica",
+      "label": "Średnica podstawy (mm)",
+      "default": 46,
+      "min": 4,
+      "max": 400,
+      "step": 1
+    },
+    {
+      "key": "wysokosc",
+      "label": "Wysokość całkowita (mm)",
+      "default": 32,
+      "min": 2,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "piercien",
+      "label": "Grubość pierścienia (mm)",
+      "default": 4,
+      "min": 0.5,
+      "max": 50,
+      "step": 0.5
+    }
+  ],
+  "geometry": {
+    "type": "csg",
+    "operation": "union",
+    "children": [
+      {
+        "type": "cylinder",
+        "r": "srednica / 2",
+        "h": "wysokosc * 0.72",
+        "seg": 64,
+        "position": [0, 0, "wysokosc * 0.36"]
+      },
+      {
+        "type": "torus",
+        "r": "srednica / 2",
+        "tube": "piercien",
+        "seg": 96,
+        "position": [0, 0, "wysokosc * 0.62"]
+      },
+      {
+        "type": "sphere",
+        "r": "srednica * 0.17",
+        "seg": 48,
+        "position": [0, 0, "wysokosc"]
+      }
+    ]
+  }
+}

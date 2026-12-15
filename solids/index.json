@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "files": [
+    "podstawowe/prostopadloscian.json",
+    "podstawowe/walec.json",
+    "podstawowe/kula.json",
+    "podstawowe/stozek.json",
+    "podstawowe/torus.json",
+    "podstawowe/pierscien.json",
+    "ramki/ramka-prosta.json",
+    "elementy-ozdobne/rozetka.json",
+    "elementy-ozdobne/gwiazda.json"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "cone",
+  "name": "Stożek",
+  "category": "Bryły podstawowe",
+  "description": "Stożek o zadanym promieniu podstawy i wysokości.",
+  "color": "#82a7bd",
+  "icon": "<path d=\"M12 3 5.5 18.5\"/><path d=\"M12 3l6.5 15.5\"/><ellipse cx=\"12\" cy=\"18.5\" rx=\"6.5\" ry=\"2.6\"/>",
+  "order": 40,
+  "params": [
+    {
+      "key": "r",
+      "label": "Promień podstawy (mm)",
+      "default": 20,
+      "min": 0.1,
+      "max": 5000,
+      "step": 1
+    },
+    {
+      "key": "h",
+      "label": "Wysokość Z (mm)",
+      "default": 45,
+      "min": 0.1,
+      "max": 10000,
+      "step": 1
+    },
+    {
+      "key": "seg",
+      "label": "Segmenty",
+      "default": 64,
+      "min": 3,
+      "max": 256,
+      "step": 1,
+      "integer": true
+    }
+  ],
+  "geometry": {
+    "type": "cone",
+    "r": "r",
+    "h": "h",
+    "seg": "seg"
+  }
+}

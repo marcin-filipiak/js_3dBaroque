@@ -1,0 +1,51 @@
+{
+  "id": "gwiazda",
+  "name": "Gwiazda płaska",
+  "category": "Elementy ozdobne",
+  "description": "Pięcioramienna gwiazda wyciągnięta z profilu 2D. Przykład użycia punktów profilu i wyrażeń trygonometrycznych.",
+  "color": "#c9a06a",
+  "order": 20,
+  "params": [
+    {
+      "key": "promien",
+      "label": "Promień zewnętrzny (mm)",
+      "default": 30,
+      "min": 2,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "wewnetrzny",
+      "label": "Promień wewnętrzny (mm)",
+      "default": 12,
+      "min": 0.5,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "grubosc",
+      "label": "Grubość (mm)",
+      "default": 6,
+      "min": 0.5,
+      "max": 100,
+      "step": 0.5
+    }
+  ],
+  "geometry": {
+    "type": "poly",
+    "plane": "xy",
+    "h": "grubosc",
+    "points": [
+      ["promien * cos(pi / 2)", "promien * sin(pi / 2)"],
+      ["wewnetrzny * cos(pi / 2 - pi / 5)", "wewnetrzny * sin(pi / 2 - pi / 5)"],
+      ["promien * cos(pi / 2 - 2 * pi / 5)", "promien * sin(pi / 2 - 2 * pi / 5)"],
+      ["wewnetrzny * cos(pi / 2 - 3 * pi / 5)", "wewnetrzny * sin(pi / 2 - 3 * pi / 5)"],
+      ["promien * cos(pi / 2 - 4 * pi / 5)", "promien * sin(pi / 2 - 4 * pi / 5)"],
+      ["wewnetrzny * cos(pi / 2 - 5 * pi / 5)", "wewnetrzny * sin(pi / 2 - 5 * pi / 5)"],
+      ["promien * cos(pi / 2 - 6 * pi / 5)", "promien * sin(pi / 2 - 6 * pi / 5)"],
+      ["wewnetrzny * cos(pi / 2 - 7 * pi / 5)", "wewnetrzny * sin(pi / 2 - 7 * pi / 5)"],
+      ["promien * cos(pi / 2 - 8 * pi / 5)", "promien * sin(pi / 2 - 8 * pi / 5)"],
+      ["wewnetrzny * cos(pi / 2 - 9 * pi / 5)", "wewnetrzny * sin(pi / 2 - 9 * pi / 5)"]
+    ]
+  }
+}

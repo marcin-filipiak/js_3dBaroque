@@ -1,0 +1,42 @@
+{
+  "id": "torus",
+  "name": "Torus",
+  "category": "Bryły podstawowe",
+  "description": "Torus o zadanym promieniu głównym i grubości rury.",
+  "color": "#6e9fc0",
+  "icon": "<ellipse cx=\"12\" cy=\"12\" rx=\"9\" ry=\"6\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4.5\" ry=\"2.4\"/>",
+  "order": 50,
+  "params": [
+    {
+      "key": "r",
+      "label": "Promień główny (mm)",
+      "default": 24,
+      "min": 0.2,
+      "max": 5000,
+      "step": 1
+    },
+    {
+      "key": "tube",
+      "label": "Grubość rury (mm)",
+      "default": 7,
+      "min": 0.1,
+      "max": 5000,
+      "step": 0.5
+    },
+    {
+      "key": "seg",
+      "label": "Segmenty",
+      "default": 96,
+      "min": 12,
+      "max": 256,
+      "step": 1,
+      "integer": true
+    }
+  ],
+  "geometry": {
+    "type": "torus",
+    "r": "r",
+    "tube": "tube",
+    "seg": "seg"
+  }
+}

@@ -36,6 +36,153 @@ const formatInt = (n) => Math.round(n).toLocaleString('pl-PL');
 const deg = (rad) => THREE.MathUtils.radToDeg(rad);
 const rad = (d) => THREE.MathUtils.degToRad(d);
 
+/* ------------------------------------------------------------
+   WYRAŻENIA PARAMETRÓW BRYŁ WŁASNYCH
+   ------------------------------------------------------------ */
+const MATH_CONSTANTS = { pi: Math.PI, e: Math.E };
+const MATH_FUNCTIONS = {
+    abs: Math.abs,
+    sqrt: Math.sqrt,
+    cbrt: Math.cbrt,
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
+    atan2: Math.atan2,
+    floor: Math.floor,
+    ceil: Math.ceil,
+    round: Math.round,
+    min: Math.min,
+    max: Math.max,
+    pow: Math.pow,
+    clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+};
+const RECIPE_TEXT_KEYS = new Set(['shape', 'plane', 'axis', 'type', 'operation', 'op', 'name', 'label', 'unit', 'color']);
+const RECIPE_RESERVED_KEYS = new Set([
+    'type', 'operation', 'op', 'a', 'b', 'children', 'params',
+    'position', 'translate', 'offset', 'rotation', 'rotate', 'scale'
+]);
+
+// Bezpieczne (bez eval/Function) obliczanie prostych wyrażeń, np. "w / 2 + 3".
+function evalMathExpression(source, vars = {}) {
+    const text = String(source ?? '').trim();
+    if (!text) return 0;
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return Number(text);
+
+    const tokens = [];
+    const re = /\s*(\d*\.?\d+(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|\*\*|[-+*/%^(),])/g;
+    let last = 0;
+    let match;
+    while ((match = re.exec(text))) {
+        const gap = text.slice(last, match.index);
+        if (gap.trim()) throw new Error('Nieprawidłowy znak w wyrażeniu: ' + gap.trim());
+        tokens.push(match[1]);
+        last = re.lastIndex;
+    }
+    const tail = text.slice(last);
+    if (tail.trim()) throw new Error('Nieprawidłowy znak w wyrażeniu: ' + tail.trim());
+    if (!tokens.length) return 0;
+
+    let pos = 0;
+    const peek = () => tokens[pos];
+    const next = () => tokens[pos++];
+    const expect = (token) => {
+        if (next() !== token) throw new Error('Brak znaku „' + token + '” w wyrażeniu');
+    };
+    const isNumber = (t) => /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t);
+    const isName = (t) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(t);
+
+    function parseExpression() {
+        let value = parseTerm();
+        while (peek() === '+' || peek() === '-') {
+            const op = next();
+            const rhs = parseTerm();
+            value = op === '+' ? value + rhs : value - rhs;
+        }
+        return value;
+    }
+
+    function parseTerm() {
+        let value = parseUnary();
+        while (peek() === '*' || peek() === '/' || peek() === '%') {
+            const op = next();
+            const rhs = parseUnary();
+            if (op === '*') value *= rhs;
+            else if (op === '/') value /= rhs;
+            else value %= rhs;
+        }
+        return value;
+    }
+
+    function parseUnary() {
+        if (peek() === '+') { next(); return parseUnary(); }
+        if (peek() === '-') { next(); return -parseUnary(); }
+        return parsePower();
+    }
+
+    function parsePower() {
+        let value = parsePrimary();
+        while (peek() === '^' || peek() === '**') {
+            next();
+            value = Math.pow(value, parseUnary());
+        }
+        return value;
+    }
+
+    function parsePrimary() {
+        const token = next();
+        if (token == null) throw new Error('Nieoczekiwany koniec wyrażenia');
+        if (isNumber(token)) return Number(token);
+        if (token === '(') {
+            const value = parseExpression();
+            expect(')');
+            return value;
+        }
+        if (isName(token)) {
+            if (peek() === '(') {
+                next();
+                const args = [];
+                if (peek() !== ')') {
+                    args.push(parseExpression());
+                    while (peek() === ',') {
+                        next();
+                        args.push(parseExpression());
+                    }
+                }
+                expect(')');
+                const fn = MATH_FUNCTIONS[token];
+                if (typeof fn !== 'function') throw new Error('Nieznana funkcja: ' + token);
+                return fn(...args);
+            }
+            if (Object.prototype.hasOwnProperty.call(vars, token)) return num(vars[token], 0);
+            if (Object.prototype.hasOwnProperty.call(MATH_CONSTANTS, token)) return MATH_CONSTANTS[token];
+            throw new Error('Nieznany parametr: ' + token);
+        }
+        throw new Error('Nieoczekiwany token: ' + token);
+    }
+
+    const result = parseExpression();
+    if (pos !== tokens.length) throw new Error('Nieoczekiwany token: ' + tokens[pos]);
+    if (!Number.isFinite(result)) throw new Error('Wyrażenie nie zwraca liczby');
+    return result;
+}
+
+function resolveRecipeValue(value, vars) {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string') return evalMathExpression(value, vars);
+    if (Array.isArray(value)) return value.map((v) => resolveRecipeValue(v, vars));
+    if (value && typeof value === 'object') {
+        const out = {};
+        Object.keys(value).forEach((key) => {
+            out[key] = resolveRecipeValue(value[key], vars);
+        });
+        return out;
+    }
+    return value;
+}
+
 const KIND_LABELS = {
     box: 'Prostopadłościan',
     cylinder: 'Walec',
@@ -48,6 +195,7 @@ const KIND_LABELS = {
     poly: 'Profil 2D',
     revolve: 'Bryła obrotowa',
     csg: 'Boolean',
+    solid: 'Bryła własna',
     import: 'Model STL',
     custom: 'Obiekt'
 };
@@ -55,17 +203,8 @@ const KIND_LABELS = {
 const KIND_COLORS = {
     box: '#6f9dc4', cylinder: '#7aa7c9', sphere: '#719bb8', cone: '#82a7bd',
     torus: '#6e9fc0', washer: '#7d9eb8', pyramid: '#86a6bc',
-    extrude: '#c9965a', poly: '#c9965a', revolve: '#c9965a', csg: '#9a8ab8', import: '#8fa4b8', custom: '#7d8b99'
-};
-
-const KIND_DEFAULTS = {
-    box: { w: 50, d: 50, h: 25 },
-    cylinder: { r: 18, h: 40, seg: 64 },
-    sphere: { r: 22, seg: 48 },
-    cone: { r: 20, h: 45, seg: 64 },
-    torus: { r: 24, tube: 7, seg: 96 },
-    washer: { outer: 25, inner: 13, h: 10, seg: 64 },
-    pyramid: { r: 24, h: 45, seg: 4 }
+    extrude: '#c9965a', poly: '#c9965a', revolve: '#c9965a', csg: '#9a8ab8',
+    solid: '#8fb8c8', import: '#8fa4b8', custom: '#7d8b99'
 };
 
 const VIEWS = {
@@ -128,19 +267,40 @@ class BaroqueApp {
         this._profileHoverLine = null;
         this._profileAxisLine = null;
         this.activeTab = 'create';
+        this.customSolids = [];
+        this._selectedSolidId = null;
+        this._selectedPrimType = null;
+        this._solidsLoaded = false;
+        this.rulerPoints = [null, null];
+        this._rulerDrag = null;
+        this._rulerHover = null;
+        this._rulerClick = null;
+        this.rulerGroup = null;
+        this.rulerLine = null;
+        this.rulerMarkers = [];
+        this.rulerPreviewGroup = null;
+        this._rulerPreviewLine = null;
+        this._rulerPreviewMarker = null;
 
         this.initScene();
         this.initUI();
-        this.addStarter();
+        this.initRuler();
         this.animate();
+
+        this.loadCustomSolids().finally(() => {
+            try {
+                this.addStarter();
+            } catch (err) {
+                console.error('Nie udało się utworzyć sceny startowej:', err);
+            }
+            requestAnimationFrame(() => {
+                const boot = $('boot');
+                if (boot) boot.classList.add('hidden');
+            });
+        });
 
         // Wczytaj w tle silnik geometrii boole'owskich (Manifold, WASM).
         setTimeout(() => { this.ensureManifoldEngine(); }, 1200);
-
-        requestAnimationFrame(() => {
-            const boot = $('boot');
-            if (boot) boot.classList.add('hidden');
-        });
     }
 
     /* ------------------------------------------------------------
@@ -548,6 +708,7 @@ class BaroqueApp {
 
         this.syncViewUI();
         this.updateViewportLabel();
+        this.syncRulerUI();
     }
 
     syncViewUI() {
@@ -666,7 +827,7 @@ class BaroqueApp {
         document.querySelectorAll('[data-prim]').forEach((btn) => {
             btn.addEventListener('click', () => this.selectPrimitive(btn.dataset.prim));
         });
-        this.selectPrimitive('box');
+        this.renderPrimitiveParams();
         this.initProfileEditor();
 
         $('btn-create-prim').addEventListener('click', () => this.createSelectedPrimitive());
@@ -715,7 +876,7 @@ class BaroqueApp {
             this.updateProfilePreview();
         });
 
-        $('empty-add-box').addEventListener('click', () => this.createPrimitive('box'));
+        $('empty-add-box').addEventListener('click', () => this.createSolidById('box'));
         $('empty-import').addEventListener('click', () => $('file-stl').click());
 
         $('btn-help').addEventListener('click', () => this.openHelp());
@@ -770,6 +931,10 @@ class BaroqueApp {
                 this.handleAction(item.dataset.action);
             });
         });
+
+        document.querySelectorAll('.dropdown .dd-link').forEach((link) => {
+            link.addEventListener('click', () => this.closeMenus());
+        });
     }
 
     closeMenus() {
@@ -803,85 +968,355 @@ class BaroqueApp {
        WYBÓR I TWORZENIE BRYŁ PODSTAWOWYCH
        ------------------------------------------------------------ */
     selectPrimitive(type) {
-        this._selectedPrimType = type;
+        const rawType = String(type || '');
+        const customId = rawType.startsWith('solid:') ? rawType.slice(6) : null;
+        this._selectedSolidId = customId;
+        this._selectedPrimType = customId ? 'solid' : rawType;
         document.querySelectorAll('[data-prim]').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.prim === type);
         });
         this.renderPrimitiveParams();
     }
 
+    getCustomSolid(id) {
+        return this.customSolids.find((solid) => solid.id === id) || null;
+    }
+
     renderPrimitiveParams() {
         const host = $('prim-params');
         if (!host) return;
-        const def = KIND_DEFAULTS[this._selectedPrimType] || {};
-        let html = '';
 
-        if (this._selectedPrimType === 'box') {
-            html += '<div class="field-row"><label>Szerokość X (mm)</label><input class="num" type="number" id="prim-w" value="' + fmt(def.w, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Głębokość Y (mm)</label><input class="num" type="number" id="prim-d" value="' + fmt(def.d, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Wysokość Z (mm)</label><input class="num" type="number" id="prim-h" value="' + fmt(def.h, 1) + '" min="0.1" step="1"></div>';
-        } else if (this._selectedPrimType === 'cylinder') {
-            html += '<div class="field-row"><label>Promień (mm)</label><input class="num" type="number" id="prim-r" value="' + fmt(def.r, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Wysokość Z (mm)</label><input class="num" type="number" id="prim-h" value="' + fmt(def.h, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Segmenty</label><input class="num" type="number" id="prim-seg" value="' + def.seg + '" min="3" max="256" step="1"></div>';
-        } else if (this._selectedPrimType === 'sphere') {
-            html += '<div class="field-row"><label>Promień (mm)</label><input class="num" type="number" id="prim-r" value="' + fmt(def.r, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Segmenty</label><input class="num" type="number" id="prim-seg" value="' + def.seg + '" min="8" max="160" step="1"></div>';
-        } else if (this._selectedPrimType === 'cone') {
-            html += '<div class="field-row"><label>Promień (mm)</label><input class="num" type="number" id="prim-r" value="' + fmt(def.r, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Wysokość Z (mm)</label><input class="num" type="number" id="prim-h" value="' + fmt(def.h, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Segmenty</label><input class="num" type="number" id="prim-seg" value="' + def.seg + '" min="3" max="256" step="1"></div>';
-        } else if (this._selectedPrimType === 'torus') {
-            html += '<div class="field-row"><label>Promień główny (mm)</label><input class="num" type="number" id="prim-r" value="' + fmt(def.r, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Promień rury (mm)</label><input class="num" type="number" id="prim-tube" value="' + fmt(def.tube, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Segmenty</label><input class="num" type="number" id="prim-seg" value="' + def.seg + '" min="12" max="256" step="1"></div>';
-        } else if (this._selectedPrimType === 'washer') {
-            html += '<div class="field-row"><label>Średnica zewnętrzna (mm)</label><input class="num" type="number" id="prim-outer" value="' + fmt(def.outer, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Średnica wewnętrzna (mm)</label><input class="num" type="number" id="prim-inner" value="' + fmt(def.inner, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Wysokość (mm)</label><input class="num" type="number" id="prim-h" value="' + fmt(def.h, 1) + '" min="0.1" step="1"></div>';
-            html += '<div class="field-row"><label>Segmenty</label><input class="num" type="number" id="prim-seg" value="' + def.seg + '" min="12" max="256" step="1"></div>';
+        if (this._selectedSolidId) {
+            const solid = this.getCustomSolid(this._selectedSolidId);
+            if (!solid) {
+                host.innerHTML = '<div class="info-box">Nie znaleziono definicji bryły własnej.</div>';
+                return;
+            }
+            let html = '';
+            solid.params.forEach((d) => {
+                const max = d.max != null ? ' max="' + d.max + '"' : '';
+                const step = d.step != null ? d.step : (d.integer ? 1 : 0.1);
+                html += '<div class="field-row"><label>' + esc(d.label) + '</label>' +
+                    '<input class="num" type="number" id="solid-param-' + esc(d.key) + '"' +
+                    ' data-solid-param="' + esc(d.key) + '" value="' + fmt(d.default, d.integer ? 0 : 2) +
+                    '" min="' + d.min + '"' + max + ' step="' + step + '"></div>';
+            });
+            host.innerHTML = html || '<div class="info-box">Ta bryła nie ma parametrów.</div>';
+            return;
         }
 
-        host.innerHTML = html;
+        if (!this._selectedPrimType) {
+            host.innerHTML = this._solidsLoaded
+                ? '<div class="info-box">Brak dostępnych brył. Dodaj pliki JSON do folderu <b>solids/</b> i odśwież stronę.</div>'
+                : '<div class="info-box">Wczytywanie brył…</div>';
+            return;
+        }
+
+        host.innerHTML = '';
     }
 
     createSelectedPrimitive() {
-        if (!this._selectedPrimType) return;
-        const params = this.gatherPrimitiveParams();
-        this.createPrimitive(this._selectedPrimType, { params });
+        if (!this._selectedSolidId) return;
+        const solid = this.getCustomSolid(this._selectedSolidId);
+        if (solid) this.createCustomSolid(solid, this.gatherPrimitiveParams());
     }
 
     gatherPrimitiveParams() {
-        const type = this._selectedPrimType;
-        const def = KIND_DEFAULTS[type] || {};
-        const get = (id, fallback) => clamp(num($(id)?.value, fallback), 0.1, 10000);
-        const getInt = (id, fallback) => clamp(Math.round(num($(id)?.value, fallback)), 3, 256);
+        const solid = this._selectedSolidId ? this.getCustomSolid(this._selectedSolidId) : null;
+        const out = {};
+        if (!solid) return out;
+        solid.params.forEach((d) => {
+            const el = $('solid-param-' + d.key);
+            let value = clamp(num(el ? el.value : d.default, d.default), d.min, d.max);
+            if (d.integer) value = Math.round(value);
+            out[d.key] = value;
+        });
+        return out;
+    }
 
-        if (type === 'box') return { w: get('prim-w', def.w), d: get('prim-d', def.d), h: get('prim-h', def.h) };
-        if (type === 'cylinder') return { r: get('prim-r', def.r), h: get('prim-h', def.h), seg: getInt('prim-seg', def.seg) };
-        if (type === 'sphere') return { r: get('prim-r', def.r), seg: getInt('prim-seg', def.seg) };
-        if (type === 'cone') return { r: get('prim-r', def.r), h: get('prim-h', def.h), seg: getInt('prim-seg', def.seg) };
-        if (type === 'torus') return { r: get('prim-r', def.r), tube: get('prim-tube', def.tube), seg: getInt('prim-seg', def.seg) };
-        if (type === 'washer') return { outer: get('prim-outer', def.outer), inner: get('prim-inner', def.inner), h: get('prim-h', def.h), seg: getInt('prim-seg', def.seg) };
-        return {};
+    normalizeSolidParam(raw, index) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error('Nieprawidłowy parametr #' + (index + 1));
+        }
+        const key = String(raw.key || raw.id || ('p' + (index + 1))).trim();
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+            throw new Error('Nieprawidłowa nazwa parametru: ' + key);
+        }
+        const min = num(raw.min, 0);
+        const max = Math.max(min, num(raw.max, 1000000));
+        const integer = !!raw.integer;
+        let def = num(raw.default != null ? raw.default : raw.value, integer ? Math.round(min) : min);
+        def = clamp(def, min, max);
+        if (integer) def = Math.round(def);
+        return {
+            key,
+            label: String(raw.label || raw.name || key),
+            default: def,
+            min,
+            max,
+            step: Math.abs(num(raw.step, integer ? 1 : 0.1)) || (integer ? 1 : 0.1),
+            integer
+        };
+    }
+
+    normalizeSolidDefinition(raw, fallbackId) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error('Definicja bryły musi być obiektem JSON.');
+        }
+        const recipe = raw.geometry || raw.recipe;
+        if (!recipe || typeof recipe !== 'object') {
+            throw new Error('Brak pola „geometry”.');
+        }
+        const id = String(raw.id || fallbackId || '').trim();
+        if (!id) throw new Error('Brak pola „id”.');
+
+        const params = Array.isArray(raw.params)
+            ? raw.params.map((item, index) => this.normalizeSolidParam(item, index))
+            : [];
+        const seen = new Set();
+        params.forEach((param) => {
+            if (seen.has(param.key)) throw new Error('Powtórzony parametr: ' + param.key);
+            seen.add(param.key);
+        });
+
+        return {
+            id,
+            name: String(raw.name || id),
+            category: String(raw.category || 'Własne').trim() || 'Własne',
+            description: String(raw.description || ''),
+            color: /^#[0-9a-f]{6}$/i.test(String(raw.color || '')) ? String(raw.color) : '#8fb8c8',
+            icon: typeof raw.icon === 'string' ? raw.icon : '',
+            order: num(raw.order, 0),
+            params,
+            recipe: JSON.parse(JSON.stringify(recipe))
+        };
+    }
+
+    async loadCustomSolids() {
+        const loaded = [];
+        try {
+            const indexUrl = new URL('../solids/index.json', import.meta.url);
+            const response = await fetch(indexUrl, { cache: 'no-store' });
+            if (!response.ok) {
+                console.warn('Katalog brył zwrócił HTTP ' + response.status + '.');
+            } else {
+                const manifest = await response.json();
+                const entries = Array.isArray(manifest)
+                    ? manifest
+                    : (Array.isArray(manifest.files) ? manifest.files : []);
+                const ids = new Set();
+
+                for (const entry of entries) {
+                    const fileName = typeof entry === 'string'
+                        ? entry
+                        : (entry && (entry.file || entry.path));
+                    if (!fileName) continue;
+                    try {
+                        const fileUrl = new URL(fileName, indexUrl);
+                        const fileResponse = await fetch(fileUrl, { cache: 'no-store' });
+                        if (!fileResponse.ok) throw new Error('HTTP ' + fileResponse.status);
+                        const data = await fileResponse.json();
+                        const fallbackId = String(fileName).split('/').pop().replace(/\.json$/i, '');
+                        const solid = this.normalizeSolidDefinition(data, fallbackId);
+                        if (ids.has(solid.id)) throw new Error('Powtórzone id: ' + solid.id);
+                        ids.add(solid.id);
+                        loaded.push(solid);
+                    } catch (err) {
+                        console.warn('Nie udało się wczytać bryły „' + fileName + '”:', err);
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn('Nie udało się wczytać katalogu brył:', err);
+        }
+
+        this.customSolids = loaded;
+        this._solidsLoaded = true;
+        this.renderCustomSolids();
+        this.renderMenuSolids();
+        if (loaded.length) {
+            this.toast('Wczytano bryły: ' + loaded.length + '.', 'ok');
+        }
+    }
+
+    renderMenuSolids() {
+        const host = $('menu-solid-list');
+        if (!host) return;
+
+        if (!this.customSolids.length) {
+            host.innerHTML = '<div class="dd-info">' + (this._solidsLoaded ? 'Brak brył — dodaj pliki JSON.' : 'Wczytywanie brył…') + '</div>';
+            return;
+        }
+
+        const groups = new Map();
+        this.customSolids.forEach((solid) => {
+            if (!groups.has(solid.category)) groups.set(solid.category, []);
+            groups.get(solid.category).push(solid);
+        });
+
+        let html = '';
+        groups.forEach((solids, category) => {
+            solids.sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name, 'pl'));
+            html += '<div class="dd-label">' + esc(category) + '</div>';
+            solids.forEach((solid) => {
+                html += '<button data-action="create-solid:' + esc(solid.id) + '"><span>' +
+                    esc(solid.name) + '</span></button>';
+            });
+        });
+        host.innerHTML = html;
+        host.querySelectorAll('[data-action]').forEach((item) => {
+            item.addEventListener('click', () => {
+                this.closeMenus();
+                this.handleAction(item.dataset.action);
+            });
+        });
+    }
+
+    renderCustomSolids() {
+        const host = $('custom-solid-groups');
+        if (!host) return;
+        if (!this.customSolids.length) {
+            host.innerHTML = this._solidsLoaded
+                ? '<div class="info-box">Brak dostępnych brył. Dodaj pliki JSON do folderu <b>solids/</b> i odśwież stronę.</div>'
+                : '<div class="info-box">Wczytywanie brył…</div>';
+            this._selectedSolidId = null;
+            this._selectedPrimType = null;
+            this.renderPrimitiveParams();
+            this.renderMenuSolids();
+            return;
+        }
+
+        const groups = new Map();
+        this.customSolids.forEach((solid) => {
+            if (!groups.has(solid.category)) groups.set(solid.category, []);
+            groups.get(solid.category).push(solid);
+        });
+
+        const defaultIcon = '<svg viewBox="0 0 24 24"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/><path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5"/></svg>';
+        let html = '';
+        groups.forEach((solids, category) => {
+            solids.sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name, 'pl'));
+            html += '<div class="field-label solid-category-label">' + esc(category) + '</div>';
+            html += '<div class="prim-grid">' + solids.map((solid) => {
+                const icon = solid.icon
+                    ? '<svg viewBox="0 0 24 24">' + solid.icon + '</svg>'
+                    : defaultIcon;
+                return '<button class="prim-btn" data-prim="solid:' + esc(solid.id) + '"' +
+                    ' title="' + esc(solid.description || solid.name) + '">' +
+                    icon + esc(solid.name) + '</button>';
+            }).join('') + '</div>';
+        });
+        host.innerHTML = html;
+        host.querySelectorAll('[data-prim]').forEach((btn) => {
+            btn.addEventListener('click', () => this.selectPrimitive(btn.dataset.prim));
+        });
+
+        if (this._selectedSolidId && !this.getCustomSolid(this._selectedSolidId)) {
+            this._selectedSolidId = null;
+        }
+        let selectedType = this._selectedSolidId ? 'solid:' + this._selectedSolidId : null;
+        if (!selectedType) {
+            const preferred = this.getCustomSolid('box') || this.customSolids[0];
+            if (preferred) selectedType = 'solid:' + preferred.id;
+        }
+        if (selectedType) {
+            this.selectPrimitive(selectedType);
+        } else {
+            this._selectedPrimType = null;
+            this.renderPrimitiveParams();
+        }
+    }
+
+    createCustomSolid(solid, rawParams, opts = {}) {
+        if (!solid) return null;
+        const params = {};
+        solid.params.forEach((d) => {
+            let value = rawParams && rawParams[d.key] != null ? num(rawParams[d.key], d.default) : d.default;
+            value = clamp(value, d.min, d.max);
+            if (d.integer) value = Math.round(value);
+            params[d.key] = value;
+        });
+
+        const userData = {
+            kind: 'solid',
+            solidId: solid.id,
+            solidName: solid.name,
+            category: solid.category,
+            description: solid.description,
+            color: solid.color,
+            params,
+            paramDefs: JSON.parse(JSON.stringify(solid.params)),
+            recipe: JSON.parse(JSON.stringify(solid.recipe))
+        };
+
+        let geometry;
+        try {
+            geometry = this.buildGeometry('solid', params, userData);
+        } catch (err) {
+            console.error(err);
+            this.toast('Nie udało się utworzyć bryły „' + solid.name + '”: ' + err.message, 'err');
+            return null;
+        }
+        if (!geometry) return null;
+
+        const mesh = this.createMeshObject(geometry, userData);
+        this.placeOnBed(mesh);
+        this.selectObject(mesh, { silent: true });
+        this.refreshAll();
+        if (!opts.silent) {
+            this.commit();
+            this.toast('Dodano: ' + solid.name, 'ok');
+        }
+        return mesh;
+    }
+
+    createSolidById(id, opts = {}) {
+        const solid = this.getCustomSolid(id);
+        if (solid) {
+            const params = {};
+            solid.params.forEach((def) => { params[def.key] = def.default; });
+            return this.createCustomSolid(solid, params, opts);
+        }
+        return this.createPrimitive(id, opts);
     }
 
     /* ------------------------------------------------------------
        NARZĘDZIA TRANSFORMACJI / SNAP
        ------------------------------------------------------------ */
+    isTransformTool(tool = this.tool) {
+        return tool === 'move' || tool === 'rotate' || tool === 'scale';
+    }
+
     setTool(tool) {
         this.tool = tool;
         document.querySelectorAll('[data-tool]').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.tool === tool);
         });
 
-        if (tool === 'select') {
+        if (tool === 'ruler') {
+            if (this.profileDrawMode) this.setProfileDrawing(false);
+            if (this.vertexEditEnabled) this.toggleVertexEdit(false);
+            this.transform.detach();
+            this._rulerHover = null;
+            this.updateRulerPreview();
+            this.renderer.domElement.style.cursor = 'crosshair';
+        } else {
+            this.endRulerDrag(false);
+            this._rulerHover = null;
+            this._rulerClick = null;
+            this.updateRulerPreview();
+            this.renderer.domElement.style.cursor = '';
+        }
+
+        if (tool === 'select' || tool === 'ruler') {
             this.transform.detach();
         } else {
             const mode = tool === 'move' ? 'translate' : tool;
             this.transform.setMode(mode);
             if (this.selected) this.transform.attach(this.selected);
         }
+
+        this.syncRulerUI();
     }
 
     updateTransformSnaps() {
@@ -908,6 +1343,508 @@ class BaroqueApp {
             const el = $(id);
             if (el) el.value = String(this.snapSize);
         });
+    }
+
+    /* ------------------------------------------------------------
+       LINIJKA / POMIAR ODLEGŁOŚCI
+       ------------------------------------------------------------ */
+    initRuler() {
+        if (this.rulerGroup) return;
+
+        const group = new THREE.Group();
+        group.name = '__ruler';
+        this.rulerGroup = group;
+
+        const lineMat = new THREE.LineBasicMaterial({
+            color: 0xffb15c, transparent: true, opacity: 0.96,
+            depthTest: false, depthWrite: false, toneMapped: false
+        });
+        const line = new THREE.Line(new THREE.BufferGeometry(), lineMat);
+        line.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+        line.frustumCulled = false;
+        line.renderOrder = 30;
+        line.visible = false;
+        group.add(line);
+        this.rulerLine = line;
+
+        this._rulerMarkerGeo = new THREE.SphereGeometry(1, 14, 10);
+        this.rulerMarkers = [0xffb15c, 0x62e4ff].map((color) => {
+            const material = new THREE.MeshBasicMaterial({
+                color, depthTest: false, depthWrite: false,
+                transparent: true, opacity: 0.98, toneMapped: false
+            });
+            const marker = new THREE.Mesh(this._rulerMarkerGeo, material);
+            marker.visible = false;
+            marker.frustumCulled = false;
+            marker.renderOrder = 31;
+            group.add(marker);
+            return marker;
+        });
+
+        this.scene.add(group);
+
+        const preview = new THREE.Group();
+        preview.name = '__rulerpreview';
+        preview.visible = false;
+        this.scene.add(preview);
+        this.rulerPreviewGroup = preview;
+
+        const previewLine = new THREE.Line(
+            new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)),
+            new THREE.LineDashedMaterial({
+                color: 0xffd49a, dashSize: 2.5, gapSize: 2,
+                transparent: true, opacity: 0.72,
+                depthTest: false, depthWrite: false, toneMapped: false
+            })
+        );
+        previewLine.frustumCulled = false;
+        previewLine.renderOrder = 29;
+        previewLine.visible = false;
+        preview.add(previewLine);
+        this._rulerPreviewLine = previewLine;
+
+        const previewMarker = new THREE.Mesh(
+            this._rulerMarkerGeo,
+            new THREE.MeshBasicMaterial({
+                color: 0xffd49a, depthTest: false, depthWrite: false,
+                transparent: true, opacity: 0.72, toneMapped: false
+            })
+        );
+        previewMarker.frustumCulled = false;
+        previewMarker.renderOrder = 30;
+        preview.add(previewMarker);
+        this._rulerPreviewMarker = previewMarker;
+
+        const el = this.renderer.domElement;
+        const down = (e) => this.onRulerPointerDown(e);
+        const move = (e) => this.onRulerPointerMove(e);
+        const up = (e) => this.onRulerPointerUp(e);
+        const cancel = () => this.endRulerDrag();
+        const leave = () => this.onRulerPointerLeave();
+        el.addEventListener('pointerdown', down, true);
+        el.addEventListener('pointermove', move, true);
+        el.addEventListener('pointerup', up, true);
+        el.addEventListener('pointercancel', cancel, true);
+        el.addEventListener('pointerleave', leave, true);
+
+        const clear = $('btn-ruler-clear');
+        if (clear) clear.addEventListener('click', () => this.clearRuler());
+
+        this.syncRulerUI();
+    }
+
+    rulerViewConfig() {
+        return VIEWS[this.view] || VIEWS.persp;
+    }
+
+    rulerSnapValue(value) {
+        if (!this.snapEnabled) return value;
+        const step = Math.max(0.05, num(this.snapSize, 1));
+        return Math.round(value / step) * step;
+    }
+
+    rulerPointOnViewPlane(e, planeName, preserve) {
+        this.updateMouseFromEvent(e);
+        this.raycaster.setFromCamera(this.mouse, this.activeCamera);
+        const plane = planeName || 'xy';
+        const basis = this.profilePlaneBasis(plane);
+        const hit = new THREE.Vector3();
+        if (!this.raycaster.ray.intersectPlane(new THREE.Plane(basis.n, 0), hit)) return null;
+
+        const u = this.rulerSnapValue(hit.dot(basis.u));
+        const v = this.rulerSnapValue(hit.dot(basis.v));
+        const out = preserve ? preserve.clone() : new THREE.Vector3();
+        if (plane === 'xz') {
+            out.x = u;
+            out.z = v;
+            if (!preserve) out.y = 0;
+        } else if (plane === 'yz') {
+            out.y = u;
+            out.z = v;
+            if (!preserve) out.x = 0;
+        } else {
+            out.x = u;
+            out.y = v;
+            if (!preserve) out.z = 0;
+        }
+        return out;
+    }
+
+    rulerPointInPerspective(e, existing) {
+        this.updateMouseFromEvent(e);
+        this.raycaster.setFromCamera(this.mouse, this.activeCamera);
+
+        if (existing) {
+            const normal = new THREE.Vector3();
+            this.activeCamera.getWorldDirection(normal);
+            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, existing);
+            const hit = new THREE.Vector3();
+            return this.raycaster.ray.intersectPlane(plane, hit) ? hit : null;
+        }
+
+        const hits = this.raycaster.intersectObjects(this.objects, false);
+        if (hits.length) return hits[0].point.clone();
+
+        const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const hit = new THREE.Vector3();
+        if (this.raycaster.ray.intersectPlane(ground, hit)) {
+            hit.x = this.rulerSnapValue(hit.x);
+            hit.y = this.rulerSnapValue(hit.y);
+            return hit;
+        }
+
+        if (this.orbit) {
+            const normal = new THREE.Vector3();
+            this.activeCamera.getWorldDirection(normal);
+            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, this.orbit.target);
+            const fallback = new THREE.Vector3();
+            if (this.raycaster.ray.intersectPlane(plane, fallback)) return fallback;
+        }
+        return null;
+    }
+
+    rulerPointFromEvent(e, existing) {
+        const cfg = this.rulerViewConfig();
+        if (cfg.ortho) return this.rulerPointOnViewPlane(e, cfg.plane || 'xy', existing);
+        return this.rulerPointInPerspective(e, existing);
+    }
+
+    pickRulerHandle(e) {
+        if (!this.rulerPoints.some(Boolean)) return -1;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) return -1;
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const camera = this.activeCamera;
+        const v = new THREE.Vector3();
+        let best = -1;
+        let bestDist = 11;
+        this.rulerPoints.forEach((point, index) => {
+            if (!point) return;
+            v.copy(point).project(camera);
+            if (v.z < -1 || v.z > 1) return;
+            const sx = (v.x * 0.5 + 0.5) * rect.width;
+            const sy = (-v.y * 0.5 + 0.5) * rect.height;
+            const dist = Math.hypot(sx - px, sy - py);
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = index;
+            }
+        });
+        return best;
+    }
+
+    onRulerPointerDown(e) {
+        if (this.tool !== 'ruler' || this.profileDrawMode || e.button !== 0) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (this.orbit) {
+            this.orbit.mouseButtons.LEFT = null;
+            this._shiftLeftRotating = false;
+        }
+        const handle = this.pickRulerHandle(e);
+        if (handle >= 0) {
+            this.beginRulerDrag(handle, e);
+            return;
+        }
+        this._rulerClick = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    }
+
+    onRulerPointerMove(e) {
+        if (this.tool !== 'ruler' || this.profileDrawMode) return;
+        if (this._rulerDrag) {
+            e.stopImmediatePropagation();
+            this.updateRulerDrag(e);
+            return;
+        }
+        const handle = this.pickRulerHandle(e);
+        this.renderer.domElement.style.cursor = handle >= 0 ? 'grab' : 'crosshair';
+        this._rulerHover = this.rulerPointFromEvent(e);
+        this.updateRulerPreview();
+    }
+
+    onRulerPointerUp(e) {
+        if (this._rulerDrag) {
+            e.stopImmediatePropagation();
+            this.endRulerDrag();
+            return;
+        }
+        if (this.tool !== 'ruler' || !this._rulerClick || e.button !== 0) return;
+        const click = this._rulerClick;
+        this._rulerClick = null;
+        const moved = Math.hypot(e.clientX - click.x, e.clientY - click.y);
+        if (moved > 4) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.addRulerPoint(e);
+    }
+
+    onRulerPointerLeave() {
+        if (this._rulerDrag) return;
+        this._rulerHover = null;
+        this.updateRulerPreview();
+        if (this.tool === 'ruler') this.renderer.domElement.style.cursor = 'crosshair';
+    }
+
+    addRulerPoint(e) {
+        const point = this.rulerPointFromEvent(e);
+        if (!point) return;
+
+        if (!this.rulerPoints[0]) {
+            this.rulerPoints[0] = point;
+        } else if (!this.rulerPoints[1]) {
+            this.rulerPoints[1] = point;
+            const dist = this.rulerPoints[0].distanceTo(point);
+            this.toast('Pomiar: ' + fmt(dist, 2) + ' mm', 'ok');
+        } else {
+            this.toast('Pomiar jest gotowy. Przeciągnij punkty albo użyj „Kasuj wynik”.');
+            return;
+        }
+
+        this._rulerHover = null;
+        this.updateRulerVisuals();
+        this.updateRulerPreview();
+    }
+
+    beginRulerDrag(index, e) {
+        const point = this.rulerPoints[index];
+        if (!point) return;
+        const cfg = this.rulerViewConfig();
+        const drag = {
+            index,
+            pointerId: e.pointerId,
+            ortho: !!cfg.ortho,
+            planeName: cfg.plane || 'xy',
+            anchor: point.clone(),
+            plane: null,
+            offset: new THREE.Vector3(),
+            moved: false
+        };
+
+        if (!drag.ortho) {
+            const normal = new THREE.Vector3();
+            this.activeCamera.getWorldDirection(normal);
+            drag.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, point);
+            this.updateMouseFromEvent(e);
+            this.raycaster.setFromCamera(this.mouse, this.activeCamera);
+            const hit = new THREE.Vector3();
+            if (this.raycaster.ray.intersectPlane(drag.plane, hit)) {
+                drag.offset.copy(point).sub(hit);
+            }
+        }
+
+        this._rulerDrag = drag;
+        this._rulerHover = null;
+        this.updateRulerPreview();
+        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        if (this.orbit) this.orbit.enabled = false;
+        this.renderer.domElement.style.cursor = 'grabbing';
+    }
+
+    updateRulerDrag(e) {
+        const drag = this._rulerDrag;
+        if (!drag) return;
+        const point = this.rulerPoints[drag.index];
+        if (!point) return;
+
+        let next = null;
+        if (drag.ortho) {
+            next = this.rulerPointOnViewPlane(e, drag.planeName, drag.anchor);
+        } else {
+            this.updateMouseFromEvent(e);
+            this.raycaster.setFromCamera(this.mouse, this.activeCamera);
+            const hit = new THREE.Vector3();
+            if (!this.raycaster.ray.intersectPlane(drag.plane, hit)) return;
+            next = hit.add(drag.offset);
+            if (this.snapEnabled) {
+                next.x = this.rulerSnapValue(next.x);
+                next.y = this.rulerSnapValue(next.y);
+                next.z = this.rulerSnapValue(next.z);
+            }
+        }
+
+        if (!next) return;
+        point.copy(next);
+        drag.moved = true;
+        this.updateRulerVisuals();
+    }
+
+    endRulerDrag() {
+        const drag = this._rulerDrag;
+        if (!drag) return;
+        this._rulerDrag = null;
+        try { this.renderer.domElement.releasePointerCapture(drag.pointerId); } catch (err) { /* ignore */ }
+        if (this.orbit) this.orbit.enabled = true;
+        if (this.tool === 'ruler') this.renderer.domElement.style.cursor = 'crosshair';
+        this._rulerHover = null;
+        this.updateRulerVisuals();
+        this.updateRulerPreview();
+    }
+
+    updateRulerVisuals() {
+        const [a, b] = this.rulerPoints;
+        this.rulerMarkers.forEach((marker, index) => {
+            const point = this.rulerPoints[index];
+            marker.visible = !!point;
+            if (point) marker.position.copy(point);
+        });
+
+        if (this.rulerLine) {
+            const geometry = this.rulerLine.geometry;
+            const attr = geometry.getAttribute('position');
+            if (a && b) {
+                attr.setXYZ(0, a.x, a.y, a.z);
+                attr.setXYZ(1, b.x, b.y, b.z);
+                attr.needsUpdate = true;
+                geometry.computeBoundingSphere();
+                this.rulerLine.visible = true;
+            } else {
+                this.rulerLine.visible = false;
+            }
+        }
+
+        this.syncRulerUI();
+        this.updateRulerLabel();
+    }
+
+    updateRulerPreview() {
+        const group = this.rulerPreviewGroup;
+        if (!group) return;
+        const hover = this._rulerHover;
+        const show = this.tool === 'ruler' && !this.profileDrawMode && !this._rulerDrag &&
+            !!hover && !this.rulerPoints[1];
+        group.visible = show;
+        if (!show) return;
+
+        if (this._rulerPreviewMarker) {
+            this._rulerPreviewMarker.position.copy(hover);
+        }
+        if (this._rulerPreviewLine) {
+            const a = this.rulerPoints[0];
+            if (a) {
+                const attr = this._rulerPreviewLine.geometry.getAttribute('position');
+                attr.setXYZ(0, a.x, a.y, a.z);
+                attr.setXYZ(1, hover.x, hover.y, hover.z);
+                attr.needsUpdate = true;
+                this._rulerPreviewLine.computeLineDistances();
+                this._rulerPreviewLine.visible = true;
+            } else {
+                this._rulerPreviewLine.visible = false;
+            }
+        }
+    }
+
+    updateRulerMarkerScales() {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (!rect.height) return;
+        const camera = this.activeCamera;
+        const scaleAt = (point) => {
+            let worldPerPixel;
+            if (camera.isPerspectiveCamera) {
+                const dist = camera.position.distanceTo(point);
+                worldPerPixel = 2 * dist * Math.tan(rad(camera.fov / 2)) / rect.height;
+            } else {
+                worldPerPixel = (camera.top - camera.bottom) / camera.zoom / rect.height;
+            }
+            return Math.max(0.02, worldPerPixel * 6);
+        };
+
+        this.rulerMarkers.forEach((marker) => {
+            if (!marker.visible) return;
+            marker.scale.setScalar(scaleAt(marker.position));
+        });
+        if (this._rulerPreviewMarker && this.rulerPreviewGroup && this.rulerPreviewGroup.visible) {
+            this._rulerPreviewMarker.scale.setScalar(scaleAt(this._rulerPreviewMarker.position));
+        }
+    }
+
+    updateRulerLabel() {
+        const label = $('ruler-label');
+        if (!label) return;
+        const [a, b] = this.rulerPoints;
+        if (!a || !b) {
+            label.classList.remove('visible');
+            return;
+        }
+
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) {
+            label.classList.remove('visible');
+            return;
+        }
+        const mid = a.clone().add(b).multiplyScalar(0.5).project(this.activeCamera);
+        const x = (mid.x * 0.5 + 0.5) * rect.width;
+        const y = (-mid.y * 0.5 + 0.5) * rect.height;
+        if (mid.z < -1 || mid.z > 1 ||
+            x < 0 || x > rect.width || y < 0 || y > rect.height) {
+            label.classList.remove('visible');
+            return;
+        }
+
+        label.textContent = fmt(a.distanceTo(b), 2) + ' mm';
+        label.style.left = x + 'px';
+        label.style.top = y + 'px';
+        label.classList.add('visible');
+    }
+
+    syncRulerUI() {
+        const hud = $('ruler-hud');
+        if (!hud) return;
+        const [a, b] = this.rulerPoints || [];
+        const active = this.tool === 'ruler' || !!(a || b);
+        hud.classList.toggle('visible', active);
+
+        const value = $('ruler-value');
+        const delta = $('ruler-delta');
+        const hint = $('ruler-hint');
+        const clear = $('btn-ruler-clear');
+        if (clear) clear.disabled = !(a || b);
+
+        const cfg = this.rulerViewConfig();
+        const plane = String(cfg.plane || 'xy').toUpperCase();
+        if (a && b) {
+            if (value) value.textContent = fmt(a.distanceTo(b), 2) + ' mm';
+            if (delta) {
+                delta.textContent = 'ΔX ' + fmt(b.x - a.x, 2) +
+                    ' · ΔY ' + fmt(b.y - a.y, 2) +
+                    ' · ΔZ ' + fmt(b.z - a.z, 2);
+            }
+            if (hint) hint.textContent = 'Przeciągnij punkt A/B, aby skorygować';
+            return;
+        }
+
+        if (a) {
+            if (value) value.textContent = 'Punkt A ustawiony';
+            if (delta) {
+                delta.textContent = 'A: ' + fmt(a.x, 1) + ', ' + fmt(a.y, 1) + ', ' + fmt(a.z, 1) + ' mm';
+            }
+            if (hint) {
+                hint.textContent = cfg.ortho
+                    ? 'Kliknij punkt B na siatce ' + plane
+                    : 'Kliknij punkt B na modelu lub siatce';
+            }
+            return;
+        }
+
+        if (value) value.textContent = 'Kliknij punkt A';
+        if (delta) delta.textContent = '';
+        if (hint) {
+            hint.textContent = cfg.ortho
+                ? 'Rzut: punkty na siatce ' + plane
+                : 'Perspektywa: punkty 3D na modelu lub siatce';
+        }
+    }
+
+    clearRuler() {
+        this.rulerPoints = [null, null];
+        this._rulerHover = null;
+        this._rulerClick = null;
+        this.endRulerDrag();
+        if (this.rulerMarkers) this.rulerMarkers.forEach((marker) => { marker.visible = false; });
+        if (this.rulerLine) this.rulerLine.visible = false;
+        this.updateRulerVisuals();
+        this.updateRulerPreview();
+        this.toast('Usunięto pomiar linijki.', 'ok');
     }
 
     /* ------------------------------------------------------------
@@ -1021,7 +1958,10 @@ class BaroqueApp {
     }
 
     addStarter() {
-        this.createPrimitive('box', { silent: true, params: { w: 50, d: 50, h: 25 } });
+        const starter = this.createSolidById('box', { silent: true });
+        if (!starter) {
+            this.createPrimitive('box', { silent: true, params: { w: 50, d: 50, h: 25 } });
+        }
         this.resetHistory();
         this.refreshAll();
         this.setView('persp', { resetTarget: true });
@@ -1036,10 +1976,7 @@ class BaroqueApp {
        TWORZENIE OBIEKTÓW
        ------------------------------------------------------------ */
     createPrimitive(type, opts = {}) {
-        const def = KIND_DEFAULTS[type];
-        if (!def) return null;
-
-        const params = Object.assign({}, def, opts.params || {});
+        const params = Object.assign({}, opts.params || {});
         const userData = { kind: type, params };
 
         let geometry;
@@ -1507,6 +2444,7 @@ class BaroqueApp {
         this.profileDrawMode = next;
 
         if (next) {
+            if (this.tool === 'ruler') this.setTool('select');
             this.setTab('create');
             if (this.gridGroup && !this.gridGroup.visible) {
                 this.gridGroup.visible = true;
@@ -1640,6 +2578,7 @@ class BaroqueApp {
     }
 
     onPointerMove(e) {
+        if (this.tool === 'ruler') return;
         if (!this.profileDrawMode || this.vertexEditEnabled) return;
         if (this._profileDrag) return;
 
@@ -2157,11 +3096,202 @@ class BaroqueApp {
     /* ------------------------------------------------------------
        GENERATORY GEOMETRII (mm, Z do góry)
        ------------------------------------------------------------ */
+    buildCustomSolidGeometry(data, params) {
+        const recipe = data.recipe || data.solidRecipe;
+        if (!recipe) throw new Error('Brak definicji geometrii bryły własnej.');
+        const values = Object.assign({}, params || {});
+        (data.paramDefs || []).forEach((def) => {
+            if (values[def.key] == null) values[def.key] = def.default;
+        });
+        const geometry = this.buildRecipeNode(recipe, values);
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        return geometry;
+    }
+
+    recipeNodeParams(node, vars) {
+        const out = {};
+        const assign = (source) => {
+            Object.keys(source).forEach((key) => {
+                if (RECIPE_RESERVED_KEYS.has(key)) return;
+                out[key] = RECIPE_TEXT_KEYS.has(key)
+                    ? source[key]
+                    : resolveRecipeValue(source[key], vars);
+            });
+        };
+        if (node.params && typeof node.params === 'object') assign(node.params);
+        assign(node);
+        return out;
+    }
+
+    applyRecipeTransform(geometry, node, vars) {
+        const vec = (value, fallback) => {
+            if (value == null) return fallback.slice();
+            const resolved = resolveRecipeValue(value, vars);
+            if (!Array.isArray(resolved)) return fallback.slice();
+            return [
+                num(resolved[0], fallback[0]),
+                num(resolved[1], fallback[1]),
+                num(resolved[2], fallback[2])
+            ];
+        };
+        const position = vec(node.position != null ? node.position : (node.translate != null ? node.translate : node.offset), [0, 0, 0]);
+        const rotation = vec(node.rotation != null ? node.rotation : node.rotate, [0, 0, 0]);
+        const scale = vec(node.scale, [1, 1, 1]);
+
+        const identity = position.every((v) => v === 0) &&
+            rotation.every((v) => v === 0) &&
+            scale.every((v) => v === 1);
+        if (identity) return geometry;
+
+        const quaternion = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(rad(rotation[0]), rad(rotation[1]), rad(rotation[2]), 'XYZ')
+        );
+        const matrix = new THREE.Matrix4().compose(
+            new THREE.Vector3(position[0], position[1], position[2]),
+            quaternion,
+            new THREE.Vector3(scale[0], scale[1], scale[2])
+        );
+        geometry.applyMatrix4(matrix);
+        return geometry;
+    }
+
+    buildRecipeCsg(node, vars) {
+        const defaultOp = node.operation || node.op || 'union';
+        let result = null;
+        const children = Array.isArray(node.children) ? node.children : null;
+
+        if (children) {
+            children.forEach((child) => {
+                const childNode = child && child.shape && typeof child.shape === 'object' ? child.shape : child;
+                const geometry = this.buildRecipeNode(childNode, vars);
+                if (!result) {
+                    result = geometry;
+                    return;
+                }
+                const op = (child && (child.operation || child.op)) || defaultOp;
+                result = this.csgGeometry(result, geometry, op);
+            });
+        } else {
+            if (!node.a || !node.b) {
+                throw new Error('Węzeł CSG wymaga pól „a” i „b” albo listy „children”.');
+            }
+            result = this.csgGeometry(
+                this.buildRecipeNode(node.a, vars),
+                this.buildRecipeNode(node.b, vars),
+                defaultOp
+            );
+        }
+
+        if (!result) throw new Error('Pusty węzeł CSG.');
+        return result;
+    }
+
+    buildRecipeNode(node, vars) {
+        if (!node || typeof node !== 'object' || Array.isArray(node)) {
+            throw new Error('Nieprawidłowy węzeł geometrii.');
+        }
+        const type = String(node.type || '').toLowerCase();
+        if (!type) throw new Error('Brak pola „type” w węźle geometrii.');
+
+        let geometry;
+        if (type === 'csg' || type === 'boolean') {
+            geometry = this.buildRecipeCsg(node, vars);
+        } else {
+            const supported = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'torus', 'washer', 'extrude', 'poly', 'revolve'];
+            if (!supported.includes(type)) throw new Error('Nieznany typ bryły: ' + type);
+            const params = this.recipeNodeParams(node, vars);
+            geometry = this.buildGeometry(type, params, params);
+        }
+
+        if (!geometry) throw new Error('Nie udało się zbudować geometrii typu „' + type + '”.');
+        return this.applyRecipeTransform(geometry, node, vars);
+    }
+
+    csgGeometry(a, b, opValue) {
+        const raw = String(opValue || 'union').toLowerCase();
+        const op = (raw === 'subtract' || raw === 'difference') ? 'subtract'
+            : (raw === 'intersect' || raw === 'intersection') ? 'intersect'
+                : 'union';
+
+        let geometry = this.booleanGeometryManifoldSync(a, b, op);
+        if (!geometry) geometry = this.booleanGeometryBvhSync(a, b, op);
+        if (!geometry) throw new Error('Operacja CSG „' + raw + '” nie powiodła się.');
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        return this.applyCreaseNormals(geometry);
+    }
+
+    booleanGeometryManifoldSync(a, b, opType) {
+        const wasm = this._manifold;
+        if (!wasm) return null;
+        const { Manifold, Mesh } = wasm;
+        let ma = null;
+        let mb = null;
+        let result = null;
+        try {
+            const fakeObject = (geometry) => ({
+                geometry,
+                matrixWorld: new THREE.Matrix4(),
+                updateMatrixWorld() {}
+            });
+            ma = new Manifold(this.geometryToManifoldMesh(fakeObject(a), Mesh));
+            mb = new Manifold(this.geometryToManifoldMesh(fakeObject(b), Mesh));
+            if (ma.status() !== 'NoError' || mb.status() !== 'NoError') return null;
+
+            result = opType === 'subtract'
+                ? Manifold.difference(ma, mb)
+                : opType === 'intersect'
+                    ? Manifold.intersection(ma, mb)
+                    : Manifold.union(ma, mb);
+
+            if (!result || result.status() !== 'NoError') return null;
+            if (result.numTri && result.numTri() === 0) return null;
+            return this.manifoldMeshToGeometry(result.getMesh());
+        } catch (err) {
+            console.warn('CSG Manifold dla bryły własnej nie powiodło się — używam zapasowego CSG.', err);
+            return null;
+        } finally {
+            try { if (result && result.delete) result.delete(); } catch (e) { /* ignore */ }
+            try { if (ma && ma.delete) ma.delete(); } catch (e) { /* ignore */ }
+            try { if (mb && mb.delete) mb.delete(); } catch (e) { /* ignore */ }
+        }
+    }
+
+    booleanGeometryBvhSync(a, b, opType) {
+        try {
+            if (!a.attributes.normal) a.computeVertexNormals();
+            if (!b.attributes.normal) b.computeVertexNormals();
+
+            const material = new THREE.MeshStandardMaterial();
+            const brushA = new Brush(a, material);
+            const brushB = new Brush(b, material);
+            const evaluator = new Evaluator();
+            evaluator.useGroups = false;
+            evaluator.consolidateGroups = true;
+
+            let op = ADDITION;
+            if (opType === 'subtract') op = SUBTRACTION;
+            if (opType === 'intersect') op = INTERSECTION;
+
+            const result = evaluator.evaluate(brushA, brushB, op);
+            if (!result || !result.geometry || !result.geometry.attributes.position ||
+                result.geometry.attributes.position.count === 0) return null;
+            return result.geometry;
+        } catch (err) {
+            console.warn('Zapasowe CSG dla bryły własnej nie powiodło się.', err);
+            return null;
+        }
+    }
+
     buildGeometry(kind, p, ud) {
         const params = p || {};
         const data = ud || {};
         const dim = (v, fallback) => Math.max(0.1, num(v, fallback));
         const seg = (v, min = 3, max = 256) => clamp(Math.round(num(v, 32)), min, max);
+
+        if (kind === 'solid') {
+            return this.buildCustomSolidGeometry(data, params);
+        }
 
         if (kind === 'box') {
             return new THREE.BoxGeometry(dim(params.w, 50), dim(params.d, 50), dim(params.h, 25));
@@ -2529,12 +3659,17 @@ class BaroqueApp {
     createMeshObject(geometry, userData, baseName) {
         const ud = userData || {};
         const kind = ud.kind || 'custom';
-        const name = baseName ? this.uniqueName(baseName) : this.autoName(KIND_LABELS[kind] || 'Obiekt');
+        const name = baseName
+            ? this.uniqueName(baseName)
+            : this.autoName(ud.solidName || KIND_LABELS[kind] || 'Obiekt');
 
         let color = 0x7ea8c6;
         if (kind === 'import') color = 0x93a6b5;
         if (kind === 'csg') color = 0x9d8fc0;
         if (kind === 'extrude' || kind === 'poly' || kind === 'revolve') color = 0x97afc1;
+        if (kind === 'solid' && /^#[0-9a-f]{6}$/i.test(String(ud.color || ''))) {
+            color = new THREE.Color(ud.color).getHex();
+        }
 
         const material = new THREE.MeshStandardMaterial({
             color,
@@ -2715,6 +3850,8 @@ class BaroqueApp {
     toggleVertexEdit(force) {
         const next = force == null ? !this.vertexEditEnabled : !!force;
 
+        if (next && this.tool === 'ruler') this.setTool('select');
+
         if (next && this.selected) {
             const count = this.countUniqueVertices(this.selected.geometry);
             if (count > MAX_EDIT_POINTS) {
@@ -2733,10 +3870,14 @@ class BaroqueApp {
         this.refreshModifyPanel();
         if (!next) this.renderer.domElement.style.cursor = '';
 
-        if (!next && this.selected && this.tool !== 'select') {
-            const mode = this.tool === 'move' ? 'translate' : this.tool;
-            this.transform.setMode(mode);
-            this.transform.attach(this.selected);
+        if (!next && this.selected) {
+            if (this.isTransformTool()) {
+                const mode = this.tool === 'move' ? 'translate' : this.tool;
+                this.transform.setMode(mode);
+                this.transform.attach(this.selected);
+            } else {
+                this.transform.detach();
+            }
         }
         if (next) {
             this.toast('Tryb punktów: przeciągaj pomarańczowe uchwyty, aby deformować bryłę.', 'ok');
@@ -2958,7 +4099,7 @@ class BaroqueApp {
             this.selectionHelper.setFromObject(mesh);
             this.selectionHelper.visible = true;
             this.resetAnalysis();
-            if (this.tool !== 'select') {
+            if (this.isTransformTool()) {
                 const mode = this.tool === 'move' ? 'translate' : this.tool;
                 this.transform.setMode(mode);
                 this.transform.attach(mesh);
@@ -3081,6 +4222,7 @@ class BaroqueApp {
         this.syncVpTools();
         this.updateViewportLabel();
         this.updateHistoryButtons();
+        this.syncRulerUI();
     }
 
     refreshSceneList() {
@@ -3172,7 +4314,8 @@ class BaroqueApp {
         const ud = mesh.userData || {};
         const kind = ud.kind || 'custom';
         const params = ud.params || {};
-        const label = KIND_LABELS[kind] || 'Obiekt';
+        const label = ud.solidName || KIND_LABELS[kind] || 'Obiekt';
+        const badge = ud.category || kind.toUpperCase();
         const tris = triCount(mesh.geometry);
         const defs = this.paramDefsFor(mesh);
         const rot = mesh.rotation;
@@ -3181,7 +4324,7 @@ class BaroqueApp {
         html += '<div class="obj-head"><div style="min-width:0;">' +
             '<div class="obj-name">' + esc(mesh.name) + '</div>' +
             '<div class="obj-meta">' + esc(label) + ' · ' + formatInt(tris) + ' trójkątów</div>' +
-            '</div><span class="badge neutral">' + esc(kind.toUpperCase()) + '</span></div>';
+            '</div><span class="badge neutral">' + esc(badge) + '</span></div>';
 
         html += '<div class="section-label">Transformacja</div>';
         html += '<div class="field-label">Pozycja (mm)</div>';
@@ -3210,7 +4353,7 @@ class BaroqueApp {
                 const max = d.max != null ? ' max="' + d.max + '"' : '';
                 html += '<div class="field-row"><label>' + esc(d.label) + '</label>' +
                     '<input class="num" type="number" data-param="' + esc(d.key) + '" min="' + d.min +
-                    '"' + max + ' step="' + step + '" value="' + fmt(params[d.key], d.key === 'seg' ? 0 : 2) + '"></div>';
+                    '"' + max + ' step="' + step + '" value="' + fmt(params[d.key], (d.integer || d.key === 'seg') ? 0 : 2) + '"></div>';
             });
         } else {
             html += '<div class="info-box">' +
@@ -3233,6 +4376,11 @@ class BaroqueApp {
             const ang = num(params.angle, num(ud.angle, 360));
             html += '<div class="info-box">Płaszczyzna szkicu: <b>' + info.label +
                 '</b> · obrót <b>' + fmt(ang, 0) + '°</b> wokół osi <b>' + ax + '</b>.</div>';
+        }
+        if (kind === 'solid') {
+            html += '<div class="info-box">Bryła własna: <b>' + esc(ud.solidName || ud.solidId || '—') +
+                '</b>' + (ud.category ? ' · kategoria <b>' + esc(ud.category) + '</b>' : '') + '.' +
+                (ud.description ? '<br>' + esc(ud.description) : '') + '</div>';
         }
 
         html += '<div class="section-label">Edycja punktów</div>';
@@ -3358,6 +4506,15 @@ class BaroqueApp {
                     { key: 'angle', label: 'Kąt obrotu (°)', min: 1, max: 360, step: 5 },
                     { key: 'seg', label: 'Segmenty obrotu', min: 8, max: 512, step: 1 }
                 ];
+            case 'solid':
+                return (ud.paramDefs || []).map((def) => ({
+                    key: def.key,
+                    label: def.label,
+                    min: def.min,
+                    max: def.max,
+                    step: def.step,
+                    integer: !!def.integer
+                }));
             default:
                 return [];
         }
@@ -3427,9 +4584,9 @@ class BaroqueApp {
 
         let value = num(input.value, num(this.selected.userData.params[key], def.min || 0.1));
         value = clamp(value, def.min != null ? def.min : 0.1, def.max != null ? def.max : 100000);
-        if (key === 'seg') value = Math.round(value);
+        if (key === 'seg' || def.integer) value = Math.round(value);
 
-        input.value = fmt(value, key === 'seg' ? 0 : 2);
+        input.value = fmt(value, (key === 'seg' || def.integer) ? 0 : 2);
         this.selected.userData.params[key] = value;
         if (this.selected.userData.kind === 'revolve' && key === 'angle') {
             this.selected.userData.angle = value;
@@ -3991,7 +5148,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797230155575', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797329733512', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -4507,15 +5664,17 @@ class BaroqueApp {
             ? this.objects.find((o) => o.name === state.selected) || null
             : null;
 
-        if (this.selected) {
-            this.highlight(this.selected, true);
-            this.selectionHelper.setFromObject(this.selected);
-            this.selectionHelper.visible = true;
-            if (this.tool !== 'select') {
-                this.transform.setMode(this.tool === 'move' ? 'translate' : this.tool);
-                this.transform.attach(this.selected);
+            if (this.selected) {
+                this.highlight(this.selected, true);
+                this.selectionHelper.setFromObject(this.selected);
+                this.selectionHelper.visible = true;
+                if (this.isTransformTool()) {
+                    this.transform.setMode(this.tool === 'move' ? 'translate' : this.tool);
+                    this.transform.attach(this.selected);
+                } else {
+                    this.transform.detach();
+                }
             }
-        }
 
         this.restoring = false;
         this.resetAnalysis();
@@ -4533,6 +5692,7 @@ class BaroqueApp {
        MYSZ / KLAWIATURA
        ------------------------------------------------------------ */
     onPointerDown(e) {
+        if (this.tool === 'ruler') return;
         if (this.profileDrawMode) {
             if (e.button === 0 && !e.shiftKey) this.onProfilePointerDown(e);
             return;
@@ -4543,6 +5703,7 @@ class BaroqueApp {
     }
 
     onPointerUp(e) {
+        if (this.tool === 'ruler') return;
         if (this.profileDrawMode) return;
         if (e.button !== 0 || !this.pointerStart) return;
         const moved = Math.hypot(e.clientX - this.pointerStart.x, e.clientY - this.pointerStart.y);
@@ -4554,6 +5715,10 @@ class BaroqueApp {
     }
 
     onDoubleClick(e) {
+        if (this.tool === 'ruler') {
+            e.preventDefault();
+            return;
+        }
         if (this.profileDrawMode) {
             if (e.button === 0) {
                 const hit = this.pickProfilePoint(e);
@@ -4636,6 +5801,10 @@ class BaroqueApp {
         if (key === 'F1') { e.preventDefault(); this.openHelp(); return; }
         if (key === 'Escape') {
             this.closeMenus();
+            if (this.tool === 'ruler') {
+                this.setTool('select');
+                return;
+            }
             this.selectObject(null);
             return;
         }
@@ -4644,6 +5813,7 @@ class BaroqueApp {
         if (lower === 'w') { this.setTool('move'); return; }
         if (lower === 'e') { this.setTool('rotate'); return; }
         if (lower === 'r') { this.setTool('scale'); return; }
+        if (lower === 'l') { this.setTool('ruler'); return; }
         if (lower === 'f') { this.frameSelection(); return; }
         if (lower === 'g') { this.setGridVisible(!this.gridGroup.visible); return; }
 
@@ -4689,17 +5859,22 @@ class BaroqueApp {
             case 'shading-shaded': this.setShading('shaded'); break;
             case 'shading-wire': this.setShading('wire'); break;
 
-            case 'create-box': this.createPrimitive('box'); this.setTab('modify'); break;
-            case 'create-cylinder': this.createPrimitive('cylinder'); this.setTab('modify'); break;
-            case 'create-sphere': this.createPrimitive('sphere'); this.setTab('modify'); break;
-            case 'create-cone': this.createPrimitive('cone'); this.setTab('modify'); break;
-            case 'create-torus': this.createPrimitive('torus'); this.setTab('modify'); break;
-            case 'create-washer': this.createPrimitive('washer'); this.setTab('modify'); break;
+            case 'create-box': this.createSolidById('box'); this.setTab('modify'); break;
+            case 'create-cylinder': this.createSolidById('cylinder'); this.setTab('modify'); break;
+            case 'create-sphere': this.createSolidById('sphere'); this.setTab('modify'); break;
+            case 'create-cone': this.createSolidById('cone'); this.setTab('modify'); break;
+            case 'create-torus': this.createSolidById('torus'); this.setTab('modify'); break;
+            case 'create-washer': this.createSolidById('washer'); this.setTab('modify'); break;
             case 'tab-create': this.setTab('create'); break;
             case 'tab-create-poly': this.focusProfileEditor(); break;
 
             case 'help': this.openHelp(); break;
-            default: break;
+            default:
+                if (typeof action === 'string' && action.startsWith('create-solid:')) {
+                    this.createSolidById(action.slice('create-solid:'.length));
+                    this.setTab('modify');
+                }
+                break;
         }
     }
 
@@ -4827,6 +6002,10 @@ class BaroqueApp {
         this.updateAxisIndicator();
         if (this.selected && this.selectionHelper.visible) {
             this.selectionHelper.update();
+        }
+        if (this.rulerGroup) {
+            this.updateRulerMarkerScales();
+            this.updateRulerLabel();
         }
         this.renderer.render(this.scene, this.activeCamera);
     }

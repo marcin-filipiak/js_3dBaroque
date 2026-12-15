@@ -1,0 +1,51 @@
+{
+  "id": "washer",
+  "name": "Pierścień",
+  "category": "Bryły podstawowe",
+  "description": "Pierścień o zadanym promieniu zewnętrznym, wewnętrznym i wysokości.",
+  "color": "#7d9eb8",
+  "icon": "<ellipse cx=\"12\" cy=\"12\" rx=\"9\" ry=\"6\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4.5\" ry=\"2.4\"/><path d=\"M3 12v3c0 2 4 3.6 9 3.6s9-1.6 9-3.6v-3\"/>",
+  "order": 60,
+  "params": [
+    {
+      "key": "outer",
+      "label": "Promień zewnętrzny (mm)",
+      "default": 25,
+      "min": 0.2,
+      "max": 5000,
+      "step": 1
+    },
+    {
+      "key": "inner",
+      "label": "Promień wewnętrzny (mm)",
+      "default": 13,
+      "min": 0.1,
+      "max": 5000,
+      "step": 1
+    },
+    {
+      "key": "h",
+      "label": "Wysokość (mm)",
+      "default": 10,
+      "min": 0.1,
+      "max": 10000,
+      "step": 1
+    },
+    {
+      "key": "seg",
+      "label": "Segmenty",
+      "default": 64,
+      "min": 12,
+      "max": 256,
+      "step": 1,
+      "integer": true
+    }
+  ],
+  "geometry": {
+    "type": "washer",
+    "outer": "outer",
+    "inner": "inner",
+    "h": "h",
+    "seg": "seg"
+  }
+}

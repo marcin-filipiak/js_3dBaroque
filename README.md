@@ -7,6 +7,7 @@
 ## Funkcje
 
 - **Modelowanie brył** — prostopadłościan, walec, kula, stożek, torus i pierścień.
+- **Bryły definiowane w JSON** — wszystkie bryły, także podstawowe, mają parametry i kategorie i są wczytywane przy starcie.
 - **Kształty 2D** — rysowanie profilu na siatce oraz wyciąganie go w bryłę.
 - **Operacje boolean** — suma, różnica i część wspólna, z obsługą silnika Manifold (WASM) i zapasowym CSG.
 - **Transformacje** — przesuwanie, obrót i skalowanie z przyciąganiem do siatki, uchwytami i polem numerycznym.
@@ -14,6 +15,7 @@
 - **Analiza siatki** — sprawdzanie szczelności, liczby trójkątów, otwartych krawędzi i zdegenerowanych ścian przed eksportem.
 - **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny.
 - **Widoki i cieniowanie** — perspektywa, rzuty ortograficzne, siatka, wireframe oraz cieniowanie z krawędziami.
+- **Linijka (pomiar)** — odległość między dwoma punktami, wybieranymi na siatce rzutu lub w przestrzeni perspektywy, z możliwością korekty punktów.
 - **Cofanie i ponawianie** zmian, duplikowanie obiektów, skróty klawiszowe.
 
 ## Wymagania
@@ -61,6 +63,11 @@ Wykorzystane biblioteki:
 ├── js/
 │   ├── app.js              # logika aplikacji (moduł ES)
 │   └── boot.js             # obsługa błędów startowych
+├── solids/
+│   ├── index.json          # lista plików brył
+│   ├── podstawowe/         # prostopadłościan, walec, kula, stożek, torus, pierścień
+│   ├── ramki/
+│   └── elementy-ozdobne/   # przykładowe bryły i kategorie
 ├── vendor/
 │   ├── three/              # three.js + używane addony
 │   ├── three-bvh-csg/
@@ -69,9 +76,148 @@ Wykorzystane biblioteki:
 └── README.md
 ```
 
+## Bryły definiowane w JSON
+
+Wszystkie bryły — także podstawowe — leżą w katalogu `solids/`. Aplikacja wczytuje je przy starcie na podstawie listy `solids/index.json`:
+
+```json
+{
+  "files": [
+    "podstawowe/prostopadloscian.json",
+    "podstawowe/walec.json",
+    "ramki/ramka-prosta.json"
+  ]
+}
+```
+
+Bryły podstawowe są w `solids/podstawowe/`. Można je edytować jak każdą inną definicję — zmiana parametrów domyślnych albo geometrii w pliku zmienia bryłę pojawiającą się w panelu.
+
+Każdy plik opisuje jedną bryłę. Kategoria jest polem w pliku bryły — nowe kategorie tworzą się automatycznie. Kolejność kategorii w panelu odpowiada kolejności pierwszego wystąpienia w `index.json`, a kolejność brył w kategorii można ustawić polem `order`.
+
+Po dodaniu lub zmianie plików JSON odśwież stronę — bryły są wczytywane przy starcie aplikacji. Nowy plik trzeba dopisać do `solids/index.json` (przeglądarka nie potrafi sama odczytać zawartości katalogu).
+
+### Format bryły
+
+```json
+{
+  "id": "ramka-prosta",
+  "name": "Ramka prosta",
+  "category": "Ramki",
+  "description": "Krótki opis widoczny w podpowiedzi.",
+  "color": "#8fb8c8",
+  "icon": "<path d=\\"M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z\\"/><path d=\\"m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5\\"/>",
+  "order": 10,
+  "params": [
+    {
+      "key": "szerokosc",
+      "label": "Szerokość X (mm)",
+      "default": 80,
+      "min": 5,
+      "max": 500,
+      "step": 1
+    },
+    {
+      "key": "scianka",
+      "label": "Grubość ścianki (mm)",
+      "default": 6,
+      "min": 0.5,
+      "max": 100,
+      "step": 0.5
+    }
+  ],
+  "geometry": {
+    "type": "csg",
+    "operation": "subtract",
+    "a": {
+      "type": "box",
+      "w": "szerokosc",
+      "d": 60,
+      "h": 18,
+      "position": [0, 0, 9]
+    },
+    "b": {
+      "type": "box",
+      "w": "max(0.1, szerokosc - 2 * scianka)",
+      "d": "60 - 2 * scianka",
+      "h": 20,
+      "position": [0, 0, 9]
+    }
+  }
+}
+```
+
+Pola `id` i `geometry` są wymagane. `name` domyślnie przyjmuje wartość `id`, `params` może być pominięte, a `category` domyślnie przyjmuje wartość `Własne`. Kolor domyślny to `#8fb8c8`. Pole `icon` (opcjonalne) przyjmuje wnętrze znacznika SVG (`viewBox="0 0 24 24"`) używanego na przycisku bryły. Jednostki są w milimetrach, oś **Z** jest skierowana do góry.
+
+Menu **Twórz → Bryły** oraz panel boczny generują się z tych samych definicji, więc każda bryła z JSON jest dostępna w obu miejscach.
+
+### Parametry
+
+Każdy parametr ma:
+
+| Pole | Znaczenie |
+| --- | --- |
+| `key` | nazwa używana w wyrażeniach (litery, cyfry, `_`) |
+| `label` | etykieta pola w panelu |
+| `default` | wartość domyślna |
+| `min`, `max` | zakres dopuszczalnych wartości |
+| `step` | krok pola liczbowego |
+| `integer` | `true`, jeśli wartość ma być całkowita |
+
+Wymiary i położenia mogą być liczbami albo wyrażeniami w postaci tekstu, np. `"szerokosc / 2"`, `"max(0.5, scianka * 0.75)"`, `"promien * cos(pi / 4)"`. Obsługiwane są operatory `+ - * / % ^`, nawiasy, stałe `pi` i `e` oraz funkcje: `abs`, `sqrt`, `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `clamp`. Kąty funkcji trygonometrycznych są w radianach.
+
+### Typy geometrii
+
+Bryła może być pojedynczą bryłą prostą albo receptą CSG. Dostępne typy węzłów:
+
+| Typ | Najważniejsze pola |
+| --- | --- |
+| `box` | `w`, `d`, `h` |
+| `cylinder` | `r`, `h`, `seg` |
+| `sphere` | `r`, `seg` |
+| `cone` | `r`, `h`, `seg` |
+| `pyramid` | `r`, `h` |
+| `torus` | `r`, `tube`, `seg` |
+| `washer` | `outer`, `inner`, `h`, `seg` |
+| `extrude` | `shape` (`rect`, `circle`, `hex`, `oct`, `ring`, `star`), `a`, `b`, `h`, `bevel` |
+| `poly` | `points` (tablica `[x, y]`), `h`, `plane` (`xy`, `xz`, `yz`) |
+| `revolve` | `points`, `angle`, `seg`, `axis`, `plane` |
+
+Każdy węzeł może mieć dodatkowo:
+
+- `position` — przesunięcie `[x, y, z]` w mm,
+- `rotation` — obrót `[x, y, z]` w stopniach,
+- `scale` — skalę `[x, y, z]`.
+
+Operacje CSG definiuje węzeł `type: "csg"`:
+
+```json
+{
+  "type": "csg",
+  "operation": "subtract",
+  "a": { "type": "box", "w": 80, "d": 60, "h": 18 },
+  "b": { "type": "cylinder", "r": 12, "h": 20, "position": [0, 0, 9] }
+}
+```
+
+`operation` może przyjmować `union`, `subtract` lub `intersect`. Zamiast `a`/`b` można użyć listy `children`; wtedy każdy element jest łączony z dotychczasowym wynikiem operacją dziecka (`operation`) lub operacją węzła nadrzędnego:
+
+```json
+{
+  "type": "csg",
+  "operation": "union",
+  "children": [
+    { "type": "cylinder", "r": 20, "h": 30 },
+    { "type": "torus", "r": 20, "tube": 3, "position": [0, 0, 15] },
+    { "operation": "subtract", "shape": { "type": "cylinder", "r": 8, "h": 40 } }
+  ]
+}
+```
+
+Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, ale nie blokują startu aplikacji ani pozostałych brył.
+
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797230155575`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797329733512`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 
@@ -88,10 +234,22 @@ Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. 
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Cofnij / ponów |
 | `Ctrl+D` | Duplikuj obiekt |
 | `Delete` | Usuń obiekt |
+| `Q` / `W` / `E` / `R` | Zaznacz / przesuń / obróć / skaluj |
+| `L` | Linijka — pomiar odległości |
 | `1`–`7` | Widoki (perspektywa i rzuty) |
 | `F` | Dopasuj widok do obiektu |
 | `G` | Pokaż / ukryj siatkę |
 | `?` | Pomoc i skróty |
+
+## Linijka (pomiar)
+
+Narzędzie **Linijka** (przycisk na pasku narzędzi lub klawisz `L`) mierzy odległość między dwoma punktami.
+
+- W **rzutach ortograficznych** (góra, dół, przód, tył, lewo, prawo) punkty są umieszczane na płaszczyźnie wyświetlanej siatki (`XY`, `XZ` lub `YZ`) i przyciągane do jej kroku, gdy snap jest włączony.
+- W **perspektywie** punkty są wybierane w przestrzeni 3D — na powierzchni modelu, a przy braku trafienia na siatce/płaszczyźnie roboczej.
+- Gotowy pomiar można skorygować, przeciągając punkt **A** lub **B**. W rzucie ortograficznym przeciąganie odbywa się po płaszczyźnie siatki i zachowuje odległość punktu od tej płaszczyzny.
+- Zmiana widoku lub narzędzia **nie usuwa** pomiaru. Usuwa go wyłącznie przycisk **Kasuj wynik** na pasku linijki.
+- Wynik (odległość oraz przyrosty `ΔX`, `ΔY`, `ΔZ`) jest widoczny na pasku u dołu widoku i jako etykieta przy odcinku.
 
 ## Przepływ pracy
 
