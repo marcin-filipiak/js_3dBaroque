@@ -252,6 +252,11 @@ class BaroqueApp {
         this.vertexHandles = null;
         this._vertexGroups = [];
         this._vertexDrag = null;
+        this._vertexSelected = -1;
+        this._vertexSelectedPos = null;
+        this._vertexAnchor = null;
+        this._vertexGizmoDrag = null;
+        this._vertexRadius = 1;
         this._vertexCountCache = new WeakMap();
         this.profileDraft = { points: [], closed: false, selected: -1, plane: 'xy' };
         this.profileDrawMode = false;
@@ -1306,6 +1311,14 @@ class BaroqueApp {
             this._rulerClick = null;
             this.updateRulerPreview();
             this.renderer.domElement.style.cursor = '';
+        }
+
+        // W trybie punktów gizmo należy do wybranego wierzchołka, nie do obiektu.
+        if (this.vertexEditEnabled && tool !== 'ruler') {
+            this.transform.detach();
+            this.syncVertexGizmo();
+            this.syncRulerUI();
+            return;
         }
 
         if (tool === 'select' || tool === 'ruler') {
@@ -3788,6 +3801,11 @@ class BaroqueApp {
         this.vertexHandles.visible = false;
         this.scene.add(this.vertexHandles);
 
+        // Niewidzialny punkt zaczepienia gizma (strzałki X/Y/Z) dla wybranego wierzchołka.
+        this._vertexAnchor = new THREE.Object3D();
+        this._vertexAnchor.name = '__vertexgizmo';
+        this.scene.add(this._vertexAnchor);
+
         this._vertexSphereGeo = new THREE.SphereGeometry(1, 12, 8);
         this._vertexSphereMat = new THREE.MeshBasicMaterial({
             color: 0xffb15c,
@@ -3795,6 +3813,24 @@ class BaroqueApp {
             transparent: true,
             opacity: 0.96,
             toneMapped: false
+        });
+        this._vertexSphereMatSelected = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            depthTest: false,
+            transparent: true,
+            opacity: 1,
+            toneMapped: false
+        });
+
+        // Przeciąganie strzałek gizma modyfikuje geometrię wybranego punktu.
+        this.transform.addEventListener('objectChange', () => {
+            if (this._vertexSelected >= 0 && this.transform.object === this._vertexAnchor) {
+                this.updateVertexGizmoDrag();
+            }
+        });
+
+        this.transform.addEventListener('mouseUp', () => {
+            if (this._vertexGizmoDrag) this.endVertexGizmoDrag(false);
         });
 
         const el = this.renderer.domElement;
@@ -3851,6 +3887,7 @@ class BaroqueApp {
         const next = force == null ? !this.vertexEditEnabled : !!force;
 
         if (next && this.tool === 'ruler') this.setTool('select');
+        if (!next) this.clearVertexSelection();
 
         if (next && this.selected) {
             const count = this.countUniqueVertices(this.selected.geometry);
@@ -3880,7 +3917,7 @@ class BaroqueApp {
             }
         }
         if (next) {
-            this.toast('Tryb punktów: przeciągaj pomarańczowe uchwyty, aby deformować bryłę.', 'ok');
+            this.toast('Tryb punktów: kliknij punkt, aby pokazać osie, lub przeciągnij go swobodnie.', 'ok');
         }
     }
 
@@ -3892,12 +3929,14 @@ class BaroqueApp {
         const mesh = this.selected;
         if (!mesh || !this.vertexEditEnabled || !mesh.geometry) {
             this.vertexHandles.visible = false;
+            this.syncVertexGizmo();
             return;
         }
 
         const pos = mesh.geometry.attributes && mesh.geometry.attributes.position;
         if (!pos) {
             this.vertexHandles.visible = false;
+            this.syncVertexGizmo();
             return;
         }
 
@@ -3921,17 +3960,44 @@ class BaroqueApp {
         if (tooMany) {
             this.vertexHandles.visible = false;
             this.vertexEditEnabled = false;
+            this.clearVertexSelection();
             return;
+        }
+
+        // Zachowaj wybór punktu po przebudowie uchwytów — szukamy go po pozycji,
+        // bo kolejność wierzchołków może się zmienić po edycji parametrów bryły.
+        if (this._vertexSelected >= 0) {
+            const want = this._vertexSelectedPos;
+            let best = -1;
+            let bestD = Infinity;
+            if (want) {
+                groups.forEach((g, i) => {
+                    const d = g.pos.distanceToSquared(want);
+                    if (d < bestD) { bestD = d; best = i; }
+                });
+            }
+            if (best >= 0 && bestD <= 1e-4) {
+                this._vertexSelected = best;
+                this._vertexSelectedPos = groups[best].pos.clone();
+            } else {
+                this._vertexSelected = -1;
+                this._vertexSelectedPos = null;
+            }
         }
 
         mesh.updateMatrixWorld(true);
         const wb = new THREE.Box3().setFromObject(mesh);
         const diag = wb.isEmpty() ? 45 : wb.getSize(new THREE.Vector3()).length();
         const radius = clamp(diag * 0.019, 0.5, 9);
+        this._vertexRadius = radius;
 
         groups.forEach((g, i) => {
-            const dot = new THREE.Mesh(this._vertexSphereGeo, this._vertexSphereMat);
-            dot.scale.setScalar(radius);
+            const selected = i === this._vertexSelected;
+            const dot = new THREE.Mesh(
+                this._vertexSphereGeo,
+                selected ? this._vertexSphereMatSelected : this._vertexSphereMat
+            );
+            dot.scale.setScalar(selected ? radius * 1.3 : radius);
             dot.userData.vertexIndex = i;
             dot.renderOrder = 1000;
             this.vertexHandles.add(dot);
@@ -3940,6 +4006,7 @@ class BaroqueApp {
         this._vertexGroups = groups;
         this.vertexHandles.visible = true;
         this.updateVertexHandlePositions();
+        this.syncVertexGizmo();
     }
 
     updateVertexHandlePositions() {
@@ -3953,6 +4020,156 @@ class BaroqueApp {
             mesh.localToWorld(tmp);
             children[i].position.copy(tmp);
         }
+        this.syncVertexGizmo();
+    }
+
+    /* ------------------------------------------------------------
+       GIZMO WYBRANEGO PUNKTU (strzałki X/Y/Z jak przy przesuwaniu obiektu)
+       ------------------------------------------------------------ */
+    vertexHintHtml() {
+        const snap = this.snapEnabled ? fmt(this.snapSize, 2) + ' mm' : 'wyłączony';
+        if (this._vertexSelected >= 0) {
+            return 'Punkt wybrany — przeciągaj <b>strzałki X / Y / Z</b>, aby przesunąć go wzdłuż osi, ' +
+                'albo złap biały punkt, aby przesunąć go swobodnie. Snap: <b>' + snap + '</b>.';
+        }
+        return 'Kliknij punkt, aby pokazać <b>strzałki osi</b>, lub przeciągnij pomarańczowy punkt, ' +
+            'aby przesunąć go swobodnie. Snap: <b>' + snap + '</b>.';
+    }
+
+    updatePointEditHint() {
+        const hint = document.querySelector('#modify-content .pointedit-hint');
+        if (hint && this.vertexEditEnabled) hint.innerHTML = this.vertexHintHtml();
+    }
+
+    selectVertex(index) {
+        if (!this.vertexEditEnabled || !this.selected) return;
+        const group = this._vertexGroups[index];
+        if (!group) return;
+
+        this._vertexSelected = index;
+        this._vertexSelectedPos = group.pos.clone();
+
+        const children = this.vertexHandles ? this.vertexHandles.children : [];
+        for (let i = 0; i < children.length; i++) {
+            const selected = i === index;
+            children[i].material = selected ? this._vertexSphereMatSelected : this._vertexSphereMat;
+            children[i].scale.setScalar(selected ? this._vertexRadius * 1.3 : this._vertexRadius);
+        }
+        this.syncVertexGizmo();
+        this.updatePointEditHint();
+    }
+
+    clearVertexSelection() {
+        const had = this._vertexSelected >= 0;
+        this._vertexSelected = -1;
+        this._vertexSelectedPos = null;
+        this._vertexGizmoDrag = null;
+        if (this._vertexAnchor && this.transform && this.transform.object === this._vertexAnchor) {
+            this.transform.detach();
+        }
+        if (had) this.updatePointEditHint();
+        return had;
+    }
+
+    syncVertexGizmo() {
+        if (!this._vertexAnchor || !this.transform) return;
+
+        const active = this.vertexEditEnabled &&
+            !!this.selected &&
+            this.vertexHandles && this.vertexHandles.visible &&
+            this._vertexSelected >= 0 &&
+            this._vertexSelected < this._vertexGroups.length;
+
+        if (!active) {
+            this._vertexSelected = -1;
+            this._vertexSelectedPos = null;
+            if (this.transform.object === this._vertexAnchor) this.transform.detach();
+            return;
+        }
+
+        const group = this._vertexGroups[this._vertexSelected];
+        this.selected.updateMatrixWorld(true);
+        this._vertexAnchor.position.copy(this.selected.localToWorld(group.pos.clone()));
+        this._vertexAnchor.quaternion.identity();
+        this._vertexAnchor.scale.set(1, 1, 1);
+        this._vertexAnchor.updateMatrixWorld(true);
+
+        if (this.transform.object !== this._vertexAnchor) {
+            this.transform.setMode('translate');
+            this.transform.setSpace('world');
+            this.transform.attach(this._vertexAnchor);
+        }
+    }
+
+    updateVertexGizmoDrag() {
+        const mesh = this.selected;
+        const group = this._vertexGroups[this._vertexSelected];
+        if (!mesh || !group) return;
+
+        if (!this._vertexGizmoDrag) {
+            this._vertexGizmoDrag = { oldGeometry: mesh.geometry, cloned: false, moved: false };
+        }
+        const d = this._vertexGizmoDrag;
+
+        if (!d.cloned) {
+            d.oldGeometry = mesh.geometry;
+            mesh.geometry = mesh.geometry.clone();
+            d.cloned = true;
+        }
+
+        mesh.updateMatrixWorld(true);
+        const local = mesh.worldToLocal(this._vertexAnchor.position.clone());
+        const attr = mesh.geometry.attributes.position;
+        for (let k = 0; k < group.indices.length; k++) {
+            attr.setXYZ(group.indices[k], local.x, local.y, local.z);
+        }
+        attr.needsUpdate = true;
+        group.pos.copy(local);
+        this._vertexSelectedPos = local.clone();
+        d.moved = true;
+
+        mesh.geometry.computeVertexNormals();
+        mesh.geometry.computeBoundingBox();
+        mesh.geometry.computeBoundingSphere();
+
+        const dot = this.vertexHandles.children[this._vertexSelected];
+        if (dot) dot.position.copy(this._vertexAnchor.position);
+
+        if (mesh.userData.kind !== 'custom') {
+            mesh.userData.editedFrom = mesh.userData.kind || 'custom';
+            mesh.userData.kind = 'custom';
+            mesh.userData.params = {};
+        }
+
+        if (triCount(mesh.geometry) <= 6000) this.refreshEdges(mesh);
+        this.updateLiveUI();
+    }
+
+    endVertexGizmoDrag(cancelled) {
+        const d = this._vertexGizmoDrag;
+        if (!d) return;
+        this._vertexGizmoDrag = null;
+
+        const mesh = this.selected;
+        if (!mesh) return;
+
+        if (cancelled) {
+            if (d.cloned) mesh.geometry = d.oldGeometry;
+            this.refreshSelectionStats();
+            this.refreshModifyPanel();
+            return;
+        }
+
+        if (!d.moved) {
+            this.refreshModifyPanel();
+            return;
+        }
+
+        this.refreshEdges(mesh);
+        this.refreshSelectionStats();
+        this.refreshModifyPanel();
+        this.refreshSceneList();
+        this.toast('Punkt przesunięty wzdłuż osi — bryła zaktualizowana.', 'ok');
     }
 
     beginVertexDrag(hit, e) {
@@ -3983,18 +4200,29 @@ class BaroqueApp {
             cloned: false,
             moved: false,
             pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
             original: group.pos.clone()
         };
 
+        // Kliknięcie punktu od razu go wybiera i pokazuje gizmo z osiami.
+        this.selectVertex(gi);
+
         try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         this.orbit.enabled = false;
-        this.transform.detach();
         this.renderer.domElement.style.cursor = 'grabbing';
     }
 
     updateVertexDrag(e) {
         const d = this._vertexDrag;
         if (!d) return;
+
+        // Martwa strefa: samo kliknięcie nie deformuje bryły — wybiera punkt.
+        if (!d.moved) {
+            const dx = e.clientX - d.startX;
+            const dy = e.clientY - d.startY;
+            if (Math.hypot(dx, dy) < 4) return;
+        }
 
         this.updateMouseFromEvent(e);
         this.raycaster.setFromCamera(this.mouse, this.activeCamera);
@@ -4025,6 +4253,14 @@ class BaroqueApp {
         d.group.pos.copy(local);
         d.moved = true;
 
+        if (d.group === this._vertexGroups[this._vertexSelected]) {
+            this._vertexSelectedPos = local.clone();
+            if (this._vertexAnchor) {
+                this._vertexAnchor.position.copy(p);
+                this._vertexAnchor.updateMatrixWorld(true);
+            }
+        }
+
         d.geometry.computeVertexNormals();
         d.geometry.computeBoundingBox();
         d.geometry.computeBoundingSphere();
@@ -4048,13 +4284,15 @@ class BaroqueApp {
                 d.group.pos.copy(d.original);
                 this.refreshEdges(d.mesh);
             }
+            if (this._vertexSelected >= 0) this._vertexSelectedPos = d.original.clone();
             this.refreshSelectionStats();
-            this.refreshVertexHandles();
+            this.refreshModifyPanel();
             return;
         }
 
         if (!d.moved) {
-            this.refreshVertexHandles();
+            // Samo kliknięcie: punkt zaznaczony, gizmo z osiami pozostaje widoczne.
+            this.refreshModifyPanel();
             return;
         }
 
@@ -4091,6 +4329,7 @@ class BaroqueApp {
             return;
         }
 
+        if (this._vertexSelected >= 0) this.clearVertexSelection();
         if (this.selected) this.highlight(this.selected, false);
         this.selected = mesh;
 
@@ -4099,7 +4338,7 @@ class BaroqueApp {
             this.selectionHelper.setFromObject(mesh);
             this.selectionHelper.visible = true;
             this.resetAnalysis();
-            if (this.isTransformTool()) {
+            if (this.isTransformTool() && !this.vertexEditEnabled) {
                 const mode = this.tool === 'move' ? 'translate' : this.tool;
                 this.transform.setMode(mode);
                 this.transform.attach(mesh);
@@ -4145,6 +4384,7 @@ class BaroqueApp {
     removeObject(mesh, silent = false) {
         if (!mesh) return;
         if (this.selected === mesh) {
+            this.clearVertexSelection();
             this.highlight(mesh, false);
             this.selected = null;
             this.selectionHelper.visible = false;
@@ -4162,6 +4402,7 @@ class BaroqueApp {
     }
 
     clearScene(silent = false) {
+        this.clearVertexSelection();
         this.transform.detach();
         this.selectionHelper.visible = false;
         this.selected = null;
@@ -4391,8 +4632,7 @@ class BaroqueApp {
             pointHint = 'Bryła ma <b>' + vcount + '</b> punktów — powyżej limitu ' + MAX_EDIT_POINTS +
                 '. Zmniejsz segmentację, aby edytować pojedyncze punkty.';
         } else if (this.vertexEditEnabled) {
-            pointHint = 'Przeciągaj pomarańczowe punkty w widoku, aby deformować bryłę. Snap: <b>' +
-                (this.snapEnabled ? fmt(this.snapSize, 2) + ' mm' : 'wyłączony') + '</b>.';
+            pointHint = this.vertexHintHtml();
         } else {
             pointHint = 'Włącz, aby pokazać <b>' + vcount + '</b> punktów konstrukcyjnych (np. 8 narożników prostopadłościanu).';
         }
@@ -4570,6 +4810,7 @@ class BaroqueApp {
             Math.max(0.001, read('scale', 'z', m.scale.z))
         );
         m.updateMatrixWorld(true);
+        this.updateVertexHandlePositions();
 
         this.updateLiveUI();
         this.refreshSelectionStats();
@@ -5148,7 +5389,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797329733512', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797410279615', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -5643,6 +5884,7 @@ class BaroqueApp {
         if (!state) return;
         this.restoring = true;
 
+        this.clearVertexSelection();
         this.transform.detach();
         this.selectionHelper.visible = false;
         this.objects.slice().forEach((o) => this.removeObject(o, true));
@@ -5668,7 +5910,7 @@ class BaroqueApp {
                 this.highlight(this.selected, true);
                 this.selectionHelper.setFromObject(this.selected);
                 this.selectionHelper.visible = true;
-                if (this.isTransformTool()) {
+                if (this.isTransformTool() && !this.vertexEditEnabled) {
                     this.transform.setMode(this.tool === 'move' ? 'translate' : this.tool);
                     this.transform.attach(this.selected);
                 } else {
@@ -5740,6 +5982,10 @@ class BaroqueApp {
         const hits = this.raycaster.intersectObjects(this.objects, false);
         if (hits.length) {
             this.selectObject(hits[0].object);
+        } else if (this.vertexEditEnabled && this.clearVertexSelection()) {
+            // W trybie punktów kliknięcie w tło zdejmuje tylko wybór punktu,
+            // nie chowając całego obiektu i jego uchwytów.
+            this.refreshModifyPanel();
         } else {
             this.selectObject(null);
         }
@@ -5803,6 +6049,10 @@ class BaroqueApp {
             this.closeMenus();
             if (this.tool === 'ruler') {
                 this.setTool('select');
+                return;
+            }
+            if (this.vertexEditEnabled && this.clearVertexSelection()) {
+                this.refreshModifyPanel();
                 return;
             }
             this.selectObject(null);

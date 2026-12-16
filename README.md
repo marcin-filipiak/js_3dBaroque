@@ -11,6 +11,7 @@
 - **Kształty 2D** — rysowanie profilu na siatce oraz wyciąganie go w bryłę.
 - **Operacje boolean** — suma, różnica i część wspólna, z obsługą silnika Manifold (WASM) i zapasowym CSG.
 - **Transformacje** — przesuwanie, obrót i skalowanie z przyciąganiem do siatki, uchwytami i polem numerycznym.
+- **Edycja punktów bryły** — kliknięcie wierzchołka pokazuje gizmo z osiami X/Y/Z (jak przy przesuwaniu obiektu), więc punkt można przesuwać wzdłuż wybranej osi lub swobodnie.
 - **Import i eksport STL** — praca w milimetrach, bez zmiany skali, z podglądem orientacji na polu roboczym drukarki.
 - **Analiza siatki** — sprawdzanie szczelności, liczby trójkątów, otwartych krawędzi i zdegenerowanych ścian przed eksportem.
 - **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny.
@@ -220,7 +221,7 @@ Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, 
 
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797329733512`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797410279615`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 
@@ -253,6 +254,16 @@ Narzędzie **Linijka** (przycisk na pasku narzędzi lub klawisz `L`) mierzy odle
 - Gotowy pomiar można skorygować, przeciągając punkt **A** lub **B**. W rzucie ortograficznym przeciąganie odbywa się po płaszczyźnie siatki i zachowuje odległość punktu od tej płaszczyzny.
 - Zmiana widoku lub narzędzia **nie usuwa** pomiaru. Usuwa go wyłącznie przycisk **Kasuj wynik** na pasku linijki.
 - Wynik (odległość oraz przyrosty `ΔX`, `ΔY`, `ΔZ`) jest widoczny na pasku u dołu widoku i jako etykieta przy odcinku.
+
+## Edycja punktów bryły
+
+W panelu **Modyfikuj** przycisk **Edytuj punkty (wierzchołki)** pokazuje pomarańczowe uchwyty w miejscach narożników i innych wierzchołków bryły.
+
+- **Kliknięcie** punktu zaznacza go (biały uchwyt) i pokazuje gizmo z **osiami X/Y/Z** — takie samo jak przy przesuwaniu całego obiektu. Przeciągnięcie strzałki przesuwa punkt tylko wzdłuż wybranej osi.
+- **Przeciągnięcie** punktu (bez klikania strzałki) przesuwa go swobodnie po płaszczyźnie zwróconej do kamery.
+- Snap działa w obu trybach — gdy jest włączony, przesunięcia są przyciągane do kroku siatki.
+- `Esc` lub kliknięcie w tło zdejmuje wybór punktu, nie zmieniając zaznaczenia całego obiektu.
+- Po przesunięciu punktu bryła staje się bryłą własną (`custom`) — jej pierwotne parametry przestają obowiązywać, ale zmianę można cofnąć skrótem `Ctrl+Z`.
 
 ## Przepływ pracy
 
