@@ -286,6 +286,8 @@ class BaroqueApp {
         this.rulerPreviewGroup = null;
         this._rulerPreviewLine = null;
         this._rulerPreviewMarker = null;
+        this._frameRequested = false;
+        this._axisCamKey = '';
         this.backdrop = {
             plane: 'xy', width: 120, height: 90, aspect: 4 / 3,
             offsetX: 0, offsetY: 0, opacity: 65, visible: true, lockAspect: true,
@@ -297,7 +299,7 @@ class BaroqueApp {
         this.initScene();
         this.initUI();
         this.initRuler();
-        this.animate();
+        this.invalidate();
 
         this.loadCustomSolids().finally(() => {
             try {
@@ -367,6 +369,8 @@ class BaroqueApp {
         this.orbit = new OrbitControls(this.activeCamera, this.renderer.domElement);
         this.configureOrbit();
         this.orbit.target.set(0, 0, 15);
+        // Renderowanie na żądanie: każdy ruch kamery (także wygaszanie tłumienia) zgłasza zmianę.
+        this.orbit.addEventListener('change', () => this.invalidate());
 
         this.transform = new TransformControls(this.activeCamera, this.renderer.domElement);
         this.transform.setMode('translate');
@@ -377,16 +381,19 @@ class BaroqueApp {
         this.transform.setScaleSnap(0.05);
         this.scene.add(this.transform);
 
+        this.transform.addEventListener('change', () => this.invalidate());
         this.transform.addEventListener('dragging-changed', (e) => {
             this.orbit.enabled = !e.value;
             if (e.value) {
                 this.transformChanged = false;
                 this.startedOnGizmo = true;
             }
+            this.invalidate();
         });
         this.transform.addEventListener('objectChange', () => {
             if (this.transform.dragging) this.transformChanged = true;
             this.updateLiveUI();
+            this.invalidate();
         });
         this.transform.addEventListener('mouseUp', () => {
             if (this.transformChanged) {
@@ -560,6 +567,7 @@ class BaroqueApp {
         // Zachowaj orientację siatki po zmianie kroku (pozioma lub pionowa).
         this.orientGridPlane(this._gridPlane || 'xy');
         this.updateViewportLabel();
+        this.invalidate();
     }
 
     // Perspektywa / Góra / Dół — siatka pozioma (XY),
@@ -588,6 +596,7 @@ class BaroqueApp {
         }
 
         this.rebuildGridAxes(plane);
+        this.invalidate();
     }
 
     // Osie rysowane na płaszczyźnie aktualnej siatki.
@@ -670,6 +679,7 @@ class BaroqueApp {
         group.visible = this.bed.visible;
         this.bedGroup = group;
         this.scene.add(group);
+        this.invalidate();
     }
 
     /* ------------------------------------------------------------
@@ -722,6 +732,7 @@ class BaroqueApp {
         this.syncViewUI();
         this.updateViewportLabel();
         this.syncRulerUI();
+        this.invalidate();
     }
 
     syncViewUI() {
@@ -769,6 +780,7 @@ class BaroqueApp {
         }
 
         this.orbit.update();
+        this.invalidate();
     }
 
     getSceneBounds(list) {
@@ -799,6 +811,7 @@ class BaroqueApp {
         this.orthoCamera.top = ORTHO_HEIGHT / 2;
         this.orthoCamera.bottom = -ORTHO_HEIGHT / 2;
         this.orthoCamera.updateProjectionMatrix();
+        this.invalidate();
     }
 
     /* ------------------------------------------------------------
@@ -910,6 +923,12 @@ class BaroqueApp {
         });
 
         this.initBackdropUI();
+
+        // Renderowanie na żądanie: każde zdarzenie UI może zmienić scenę,
+        // więc bezpiecznie żądamy klatki (rAF i tak scala wiele wywołań).
+        ['click', 'change', 'input'].forEach((type) => {
+            document.addEventListener(type, () => this.invalidate(), true);
+        });
 
         document.addEventListener('pointerdown', (e) => {
             if (!e.target.closest || !e.target.closest('.menu')) this.closeMenus();
@@ -1340,6 +1359,7 @@ class BaroqueApp {
         }
 
         this.syncRulerUI();
+        this.invalidate();
     }
 
     updateTransformSnaps() {
@@ -1728,6 +1748,7 @@ class BaroqueApp {
 
         this.syncRulerUI();
         this.updateRulerLabel();
+        this.invalidate();
     }
 
     updateRulerPreview() {
@@ -1755,6 +1776,7 @@ class BaroqueApp {
                 this._rulerPreviewLine.visible = false;
             }
         }
+        this.invalidate();
     }
 
     updateRulerMarkerScales() {
@@ -1877,6 +1899,7 @@ class BaroqueApp {
         this.shading = mode;
         this.objects.forEach((o) => this.applyShadingToMesh(o));
         this.syncShadingUI();
+        this.invalidate();
     }
 
     syncShadingUI() {
@@ -1898,6 +1921,7 @@ class BaroqueApp {
             mesh.material.wireframe = this.shading === 'wire';
             mesh.material.needsUpdate = true;
         }
+        this.invalidate();
     }
 
     setGridVisible(v) {
@@ -1905,6 +1929,7 @@ class BaroqueApp {
         this.gridGroup.visible = !!v;
         this.syncVpTools();
         this.updateViewportLabel();
+        this.invalidate();
         this.toast(v ? 'Siatka widoczna.' : 'Siatka ukryta.');
     }
 
@@ -1913,6 +1938,7 @@ class BaroqueApp {
         if (this.bedGroup) this.bedGroup.visible = this.bed.visible;
         this.syncBedUI();
         this.syncVpTools();
+        this.invalidate();
         this.toast(v ? 'Pole robocze widoczne.' : 'Pole robocze ukryte.');
     }
 
@@ -2072,6 +2098,7 @@ class BaroqueApp {
     applyBackdropTransform() {
         const mesh = this.backdrop.mesh;
         if (!mesh) return;
+        this.invalidate();
 
         const b = this.backdropBasis(this.backdrop.plane);
         const normal = new THREE.Vector3().crossVectors(b.right, b.up);
@@ -2292,6 +2319,7 @@ class BaroqueApp {
         this.backdrop.visible = !this.backdrop.visible;
         this.backdrop.mesh.visible = this.backdrop.visible;
         this.syncBackdropUI();
+        this.invalidate();
         this.toast(this.backdrop.visible ? 'Obraz tła widoczny.' : 'Obraz tła ukryty.');
     }
 
@@ -2319,6 +2347,7 @@ class BaroqueApp {
         this.backdrop.fileName = '';
         this.backdrop.pixels = null;
         this.syncBackdropUI();
+        this.invalidate();
         if (!silent) this.toast('Obraz tła usunięty.', 'ok');
     }
 
@@ -2871,6 +2900,7 @@ class BaroqueApp {
         this.syncProfilePanel();
         this.updateProfilePreview();
         this.updateProfileHud();
+        this.invalidate();
     }
 
     onProfilePointerDown(e) {
@@ -3039,6 +3069,7 @@ class BaroqueApp {
 
         this.updateProfileAxisLine();
         this.updateProfileHoverLine();
+        this.invalidate();
     }
 
     updateProfileAxisLine() {
@@ -3063,10 +3094,24 @@ class BaroqueApp {
         const dir = role === 'u' ? b.u : b.v;
         const a = dir.clone().multiplyScalar(-extent);
         const c = dir.clone().multiplyScalar(extent);
-        line.geometry.dispose();
-        line.geometry = new THREE.BufferGeometry().setFromPoints([a, c]);
-        line.computeLineDistances();
+        this.setDashedLineEndpoints(line, a, c);
         line.visible = true;
+        this.invalidate();
+    }
+
+    // Aktualizuje końce linii przerywanej w miejscu (bez alokowania geometrii).
+    setDashedLineEndpoints(line, a, b) {
+        let attr = line.geometry.getAttribute('position');
+        if (!attr || attr.count !== 2) {
+            line.geometry.dispose();
+            line.geometry = new THREE.BufferGeometry();
+            attr = new THREE.BufferAttribute(new Float32Array(6), 3);
+            line.geometry.setAttribute('position', attr);
+        }
+        attr.setXYZ(0, a.x, a.y, a.z);
+        attr.setXYZ(1, b.x, b.y, b.z);
+        attr.needsUpdate = true;
+        line.computeLineDistances();
     }
 
     setRevolveAxis(axis) {
@@ -3093,10 +3138,9 @@ class BaroqueApp {
         const last = d.points[d.points.length - 1];
         const a = this.profileUVToWorld(last.x, last.y, d.plane);
         const b = this.profileUVToWorld(hover.x, hover.y, d.plane);
-        line.geometry.dispose();
-        line.geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
-        line.computeLineDistances();
+        this.setDashedLineEndpoints(line, a, b);
         line.visible = true;
+        this.invalidate();
     }
 
     updateProfileHud() {
@@ -4080,6 +4124,7 @@ class BaroqueApp {
 
         this.addEdges(mesh);
         this.applyShadingToMesh(mesh);
+        this.invalidate();
         return mesh;
     }
 
@@ -4302,6 +4347,7 @@ class BaroqueApp {
 
     refreshVertexHandles() {
         if (!this.vertexHandles) return;
+        this.invalidate();
         this.vertexHandles.clear();
         this._vertexGroups = [];
 
@@ -4386,6 +4432,7 @@ class BaroqueApp {
         this.vertexHandles.visible = true;
         this.updateVertexHandlePositions();
         this.syncVertexGizmo();
+        this.invalidate();
     }
 
     updateVertexHandlePositions() {
@@ -4436,6 +4483,7 @@ class BaroqueApp {
         }
         this.syncVertexGizmo();
         this.updatePointEditHint();
+        this.invalidate();
     }
 
     clearVertexSelection() {
@@ -4447,6 +4495,7 @@ class BaroqueApp {
             this.transform.detach();
         }
         if (had) this.updatePointEditHint();
+        this.invalidate();
         return had;
     }
 
@@ -4522,12 +4571,14 @@ class BaroqueApp {
 
         if (triCount(mesh.geometry) <= 6000) this.refreshEdges(mesh);
         this.updateLiveUI();
+        this.invalidate();
     }
 
     endVertexGizmoDrag(cancelled) {
         const d = this._vertexGizmoDrag;
         if (!d) return;
         this._vertexGizmoDrag = null;
+        this.invalidate();
 
         const mesh = this.selected;
         if (!mesh) return;
@@ -4548,6 +4599,7 @@ class BaroqueApp {
         this.refreshSelectionStats();
         this.refreshModifyPanel();
         this.refreshSceneList();
+        this.invalidate();
         this.toast('Punkt przesunięty wzdłuż osi — bryła zaktualizowana.', 'ok');
     }
 
@@ -4647,12 +4699,14 @@ class BaroqueApp {
         d.handle.position.copy(p);
         if (triCount(d.geometry) <= 6000) this.refreshEdges(d.mesh);
         this.updateLiveUI();
+        this.invalidate();
     }
 
     endVertexDrag(cancelled) {
         const d = this._vertexDrag;
         if (!d) return;
         this._vertexDrag = null;
+        this.invalidate();
         try { this.renderer.domElement.releasePointerCapture(d.pointerId); } catch (err) { /* ignore */ }
         this.orbit.enabled = true;
         this.renderer.domElement.style.cursor = '';
@@ -4686,6 +4740,7 @@ class BaroqueApp {
         this.refreshModifyPanel();
         this.refreshSceneList();
         this.commit();
+        this.invalidate();
         this.toast('Punkt przesunięty — bryła zaktualizowana.', 'ok');
     }
 
@@ -4696,6 +4751,7 @@ class BaroqueApp {
         if (box.isEmpty()) return;
         mesh.position.z -= box.min.z;
         mesh.updateMatrixWorld(true);
+        this.invalidate();
     }
 
     /* ------------------------------------------------------------
@@ -4705,6 +4761,7 @@ class BaroqueApp {
         if (mesh && !this.objects.includes(mesh)) mesh = null;
         if (mesh === this.selected) {
             if (!opts.silent) this.refreshAll();
+            this.invalidate();
             return;
         }
 
@@ -4730,6 +4787,7 @@ class BaroqueApp {
         }
 
         if (!opts.silent) this.refreshAll();
+        this.invalidate();
     }
 
     highlight(mesh, on) {
@@ -4743,6 +4801,7 @@ class BaroqueApp {
             edges.material.color.setHex(on ? 0xffb15c : 0x0c0f12);
             edges.material.opacity = on ? 1 : 0.55;
         }
+        this.invalidate();
     }
 
     /* ------------------------------------------------------------
@@ -4778,6 +4837,7 @@ class BaroqueApp {
         if (mesh.material) mesh.material.dispose();
         // Geometria nie jest zwalniana — może być używana przez historię cofania.
         if (!silent) this.refreshAll();
+        this.invalidate();
     }
 
     clearScene(silent = false) {
@@ -4789,6 +4849,7 @@ class BaroqueApp {
         this.objects.slice().forEach((o) => this.removeObject(o, true));
         this.objects = [];
         if (!silent) this.refreshAll();
+        this.invalidate();
     }
 
     newScene() {
@@ -4844,6 +4905,7 @@ class BaroqueApp {
         this.updateViewportLabel();
         this.updateHistoryButtons();
         this.syncRulerUI();
+        this.invalidate();
     }
 
     refreshSceneList() {
@@ -5310,6 +5372,7 @@ class BaroqueApp {
 
         const hint = $('empty-hint');
         if (hint) hint.classList.toggle('visible', this.objects.length === 0);
+        this.invalidate();
     }
 
     setText(id, text) {
@@ -5547,6 +5610,7 @@ class BaroqueApp {
         this.selected.updateMatrixWorld(true);
         this.refreshSelectionStats();
         this.refreshModifyPanel();
+        this.invalidate();
         if (commit) {
             this.commit();
             this.toast('Obiekt wyśrodkowany w osiach X/Y.', 'ok');
@@ -5769,7 +5833,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797412293099', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797434171026', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6584,6 +6648,14 @@ class BaroqueApp {
             this._axisVec = new THREE.Vector3();
         }
 
+        // Wskaźnik osi zależy wyłącznie od orientacji kamery — pomiń zapisy DOM,
+        // gdy kamera się nie obróciła (np. przeciąganie obiektu).
+        const q = cam.quaternion;
+        const camKey = cam.uuid + '|' + q.x.toFixed(5) + '|' + q.y.toFixed(5) + '|' +
+            q.z.toFixed(5) + '|' + q.w.toFixed(5);
+        if (camKey === this._axisCamKey) return;
+        this._axisCamKey = camKey;
+
         const cx = 40, cy = 42, R = 23;
         this._axisInv.copy(cam.quaternion).invert();
 
@@ -6637,15 +6709,28 @@ class BaroqueApp {
     /* ------------------------------------------------------------
        PĘTLA RENDEROWANIA
        ------------------------------------------------------------ */
-    animate() {
-        requestAnimationFrame(() => this.animate());
-        if (this.vertexHandles && this.vertexHandles.visible) this.updateVertexHandlePositions();
+    // Renderowanie na żądanie (on-demand): zamiast pętli 60 fps rysujemy tylko
+    // wtedy, gdy coś się zmieniło — ruch kamery, zaznaczenie, narzędzie, UI.
+    // Dzięki temu bezczynna aplikacja nie obciąża CPU/GPU.
+    invalidate() {
+        if (this._frameRequested) return;
+        this._frameRequested = true;
+        requestAnimationFrame(() => this.renderFrame());
+    }
+
+    renderFrame() {
+        this._frameRequested = false;
         if (this.orbit) this.orbit.update();
+        if (this.vertexHandles && this.vertexHandles.visible) this.updateVertexHandlePositions();
         this.updateAxisIndicator();
         if (this.selected && this.selectionHelper.visible) {
             this.selectionHelper.update();
         }
-        if (this.rulerGroup) {
+        const hasRulerVisual = this.rulerPoints && (
+            !!this.rulerPoints[0] ||
+            !!(this.rulerPreviewGroup && this.rulerPreviewGroup.visible)
+        );
+        if (this.rulerGroup && hasRulerVisual) {
             this.updateRulerMarkerScales();
             this.updateRulerLabel();
         }
