@@ -286,6 +286,13 @@ class BaroqueApp {
         this.rulerPreviewGroup = null;
         this._rulerPreviewLine = null;
         this._rulerPreviewMarker = null;
+        this.backdrop = {
+            plane: 'xy', width: 120, height: 90, aspect: 4 / 3,
+            offsetX: 0, offsetY: 0, opacity: 65, visible: true, lockAspect: true,
+            image: null, src: null, texture: null, mesh: null, fileName: '',
+            pixels: null
+        };
+        this._backdropDraft = null;
 
         this.initScene();
         this.initUI();
@@ -355,6 +362,7 @@ class BaroqueApp {
 
         this.createGrid();
         this.buildBed();
+        this.initBackdrop();
 
         this.orbit = new OrbitControls(this.activeCamera, this.renderer.domElement);
         this.configureOrbit();
@@ -900,6 +908,8 @@ class BaroqueApp {
             e.target.value = '';
             if (file) this.loadProjectFile(file);
         });
+
+        this.initBackdropUI();
 
         document.addEventListener('pointerdown', (e) => {
             if (!e.target.closest || !e.target.closest('.menu')) this.closeMenus();
@@ -1941,6 +1951,375 @@ class BaroqueApp {
 
     closeHelp() {
         $('help-modal').classList.remove('open');
+    }
+
+    /* ------------------------------------------------------------
+       OBRAZ TŁA (JPG) NA PŁASZCZYŹNIE ROBOCZEJ
+       ------------------------------------------------------------ */
+    initBackdrop() {
+        if (this.backdropGroup) return;
+        this.backdropGroup = new THREE.Group();
+        this.backdropGroup.name = '__backdrop';
+        this.scene.add(this.backdropGroup);
+    }
+
+    initBackdropUI() {
+        const modal = $('backdrop-modal');
+        if (!modal) return;
+
+        $('backdrop-close').addEventListener('click', () => this.closeBackdropDialog());
+        $('backdrop-cancel').addEventListener('click', () => this.closeBackdropDialog());
+        $('backdrop-apply').addEventListener('click', () => this.applyBackdropDialog());
+        $('backdrop-delete').addEventListener('click', () => {
+            this.removeBackdrop();
+            this.closeBackdropDialog();
+        });
+        $('backdrop-pick').addEventListener('click', () => $('file-backdrop').click());
+        $('file-backdrop').addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (file) this.loadBackdropFile(file);
+        });
+        $('backdrop-plane').addEventListener('change', () => this.updateBackdropInfo());
+        $('backdrop-aspect').addEventListener('change', () => this.onBackdropSizeInput('width'));
+        $('backdrop-width').addEventListener('input', () => this.onBackdropSizeInput('width'));
+        $('backdrop-height').addEventListener('input', () => this.onBackdropSizeInput('height'));
+        ['backdrop-offset-x', 'backdrop-offset-y', 'backdrop-opacity'].forEach((id) => {
+            $(id).addEventListener('input', () => this.updateBackdropInfo());
+        });
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) this.closeBackdropDialog();
+        });
+
+        $('backdrop-hud').addEventListener('click', (e) => {
+            if (e.target.closest('#backdrop-hud-remove')) {
+                e.stopPropagation();
+                this.removeBackdrop();
+                return;
+            }
+            this.openBackdropDialog();
+        });
+
+        this.syncBackdropUI();
+    }
+
+    backdropBasis(plane = this.backdrop.plane) {
+        if (plane === 'xz') {
+            return {
+                right: new THREE.Vector3(1, 0, 0),
+                up: new THREE.Vector3(0, 0, 1),
+                depth: new THREE.Vector3(0, 0.08, 0),
+                edges: 'szerokość wzdłuż X, wysokość wzdłuż Z'
+            };
+        }
+        if (plane === 'yz') {
+            return {
+                right: new THREE.Vector3(0, -1, 0),
+                up: new THREE.Vector3(0, 0, 1),
+                depth: new THREE.Vector3(0.08, 0, 0),
+                edges: 'szerokość wzdłuż Y, wysokość wzdłuż Z'
+            };
+        }
+        return {
+            right: new THREE.Vector3(1, 0, 0),
+            up: new THREE.Vector3(0, 1, 0),
+            depth: new THREE.Vector3(0, 0, -0.08),
+            edges: 'szerokość wzdłuż X, wysokość wzdłuż Y'
+        };
+    }
+
+    backdropViewForPlane(plane) {
+        if (plane === 'xz') return 'front';
+        if (plane === 'yz') return 'left';
+        return 'top';
+    }
+
+    ensureBackdropMesh() {
+        if (this.backdrop.mesh) return this.backdrop.mesh;
+
+        const geo = new THREE.PlaneGeometry(1, 1);
+        const mat = new THREE.MeshBasicMaterial({
+            transparent: true,
+            opacity: this.backdrop.opacity / 100,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            toneMapped: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = '__backdropimage';
+        mesh.renderOrder = -1;
+        this.backdropGroup.add(mesh);
+        this.backdrop.mesh = mesh;
+        return mesh;
+    }
+
+    setBackdropTexture(img) {
+        const mesh = this.ensureBackdropMesh();
+        if (this.backdrop.texture) this.backdrop.texture.dispose();
+
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy
+            ? this.renderer.capabilities.getMaxAnisotropy()
+            : 1;
+        tex.needsUpdate = true;
+
+        this.backdrop.texture = tex;
+        mesh.material.map = tex;
+        mesh.material.needsUpdate = true;
+    }
+
+    applyBackdropTransform() {
+        const mesh = this.backdrop.mesh;
+        if (!mesh) return;
+
+        const b = this.backdropBasis(this.backdrop.plane);
+        const normal = new THREE.Vector3().crossVectors(b.right, b.up);
+        const rot = new THREE.Matrix4().makeBasis(b.right, b.up, normal);
+        mesh.quaternion.setFromRotationMatrix(rot);
+        mesh.position.copy(b.depth)
+            .addScaledVector(b.right, num(this.backdrop.offsetX, 0))
+            .addScaledVector(b.up, num(this.backdrop.offsetY, 0));
+        mesh.scale.set(
+            Math.max(0.1, num(this.backdrop.width, 120)),
+            Math.max(0.1, num(this.backdrop.height, 90)),
+            1
+        );
+        mesh.material.opacity = clamp(num(this.backdrop.opacity, 65) / 100, 0.05, 1);
+        mesh.visible = this.backdrop.visible;
+        mesh.updateMatrixWorld(true);
+    }
+
+    syncBackdropUI() {
+        const d = this.backdrop;
+        const has = !!d.mesh;
+
+        const hud = $('backdrop-hud');
+        if (hud) {
+            hud.classList.toggle('visible', has);
+            hud.classList.toggle('is-hidden', has && !d.visible);
+            if (has) {
+                $('backdrop-hud-plane').textContent = d.plane.toUpperCase();
+                $('backdrop-hud-size').textContent = fmt(d.width, 1) + ' × ' + fmt(d.height, 1) + ' mm';
+                hud.title = (d.fileName || 'Obraz tła') + ' — kliknij, aby zmienić ustawienia';
+            }
+        }
+
+        document.querySelectorAll('.needs-backdrop').forEach((btn) => {
+            btn.disabled = !has;
+        });
+        const toggleLabel = $('backdrop-toggle-label');
+        if (toggleLabel) toggleLabel.textContent = d.visible ? 'Ukryj obraz tła' : 'Pokaż obraz tła';
+    }
+
+    openBackdropDialog() {
+        const modal = $('backdrop-modal');
+        if (!modal) return;
+
+        const d = this.backdrop;
+        this._backdropDraft = {
+            img: d.image,
+            src: d.src,
+            fileName: d.fileName,
+            aspect: d.aspect
+        };
+
+        $('backdrop-file').textContent = d.fileName || 'nie wybrano pliku';
+        const preview = $('backdrop-preview');
+        const empty = $('backdrop-preview-empty');
+        if (d.src) {
+            preview.src = d.src;
+            preview.hidden = false;
+            empty.hidden = true;
+        } else {
+            preview.removeAttribute('src');
+            preview.hidden = true;
+            empty.hidden = false;
+        }
+
+        $('backdrop-plane').value = d.plane;
+        $('backdrop-width').value = fmt(d.width, 1);
+        $('backdrop-height').value = fmt(d.height, 1);
+        $('backdrop-offset-x').value = fmt(d.offsetX, 1);
+        $('backdrop-offset-y').value = fmt(d.offsetY, 1);
+        $('backdrop-opacity').value = fmt(d.opacity, 0);
+        $('backdrop-aspect').checked = d.lockAspect !== false;
+        $('backdrop-switch-view').checked = true;
+        $('backdrop-delete').disabled = !d.mesh;
+        $('backdrop-apply').textContent = d.mesh ? 'Zastosuj zmiany' : 'Dodaj obraz';
+
+        this.updateBackdropInfo();
+        modal.classList.add('open');
+    }
+
+    closeBackdropDialog() {
+        const modal = $('backdrop-modal');
+        if (modal) modal.classList.remove('open');
+        this._backdropDraft = null;
+    }
+
+    loadBackdropFile(file) {
+        if (!file) return;
+        if (!/^image\/jpe?g$/i.test(file.type) && !/\.jpe?g$/i.test(file.name)) {
+            this.toast('Wybierz plik JPG (JPEG).', 'err');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const src = String(reader.result || '');
+            const img = new Image();
+            img.onload = () => this.onBackdropImageLoaded(img, src, file.name);
+            img.onerror = () => this.toast('Nie udało się odczytać obrazu JPG.', 'err');
+            img.src = src;
+        };
+        reader.onerror = () => this.toast('Nie udało się wczytać pliku.', 'err');
+        reader.readAsDataURL(file);
+    }
+
+    onBackdropImageLoaded(img, src, fileName) {
+        if (!this._backdropDraft) this._backdropDraft = {};
+        const draft = this._backdropDraft;
+        draft.img = img;
+        draft.src = src;
+        draft.fileName = fileName || 'obraz.jpg';
+        draft.aspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+
+        const width = clamp(num($('backdrop-width').value, 120), 1, 5000);
+        $('backdrop-width').value = fmt(width, 1);
+        if ($('backdrop-aspect').checked) {
+            $('backdrop-height').value = fmt(width / draft.aspect, 1);
+        }
+
+        $('backdrop-file').textContent = draft.fileName;
+        const preview = $('backdrop-preview');
+        preview.src = src;
+        preview.hidden = false;
+        $('backdrop-preview-empty').hidden = true;
+        $('backdrop-delete').disabled = !this.backdrop.mesh;
+        $('backdrop-apply').textContent = this.backdrop.mesh ? 'Zastosuj zmiany' : 'Dodaj obraz';
+
+        this.updateBackdropInfo();
+    }
+
+    onBackdropSizeInput(which) {
+        const locked = $('backdrop-aspect').checked;
+        const aspect = (this._backdropDraft && this._backdropDraft.aspect) || this.backdrop.aspect || 1;
+
+        if (locked) {
+            if (which === 'height') {
+                const h = clamp(num($('backdrop-height').value, 90), 1, 5000);
+                $('backdrop-width').value = fmt(h * aspect, 1);
+            } else {
+                const w = clamp(num($('backdrop-width').value, 120), 1, 5000);
+                $('backdrop-height').value = fmt(w / aspect, 1);
+            }
+        }
+        this.updateBackdropInfo();
+    }
+
+    updateBackdropInfo() {
+        const info = $('backdrop-info');
+        if (!info) return;
+
+        const plane = ($('backdrop-plane') && $('backdrop-plane').value) || this.backdrop.plane;
+        const basis = this.backdropBasis(plane);
+        const w = clamp(num($('backdrop-width').value, this.backdrop.width), 1, 5000);
+        const h = clamp(num($('backdrop-height').value, this.backdrop.height), 1, 5000);
+        const draft = this._backdropDraft;
+        const pixels = (draft && draft.img)
+            ? { w: draft.img.naturalWidth || 1, h: draft.img.naturalHeight || 1 }
+            : this.backdrop.pixels;
+
+        let text = 'Płaszczyzna <b>' + plane.toUpperCase() + '</b> — ' + basis.edges + '. ';
+        if (pixels && pixels.w) {
+            const sx = w / pixels.w;
+            const sy = h / pixels.h;
+            const stretched = Math.abs(sx - sy) > 0.0001 * Math.max(1, Math.abs(sx));
+            text += 'Obraz <b>' + pixels.w + ' × ' + pixels.h + ' px</b> · ' +
+                (stretched
+                    ? 'skala X ' + fmt(sx, 3) + ' mm/px · Y ' + fmt(sy, 3) + ' mm/px (rozciągnięty)'
+                    : 'skala ' + fmt(sx, 3) + ' mm/px');
+        } else {
+            text += 'Wybierz plik JPG, aby zobaczyć skalę.';
+        }
+        text += '. Obraz nie trafia do sceny ani do eksportu STL.';
+        info.innerHTML = text;
+    }
+
+    applyBackdropDialog() {
+        const draft = this._backdropDraft;
+        if (!draft || !draft.img) {
+            this.toast('Najpierw wybierz plik JPG.', 'err');
+            return;
+        }
+
+        const d = this.backdrop;
+        const planeEl = $('backdrop-plane');
+        const plane = ['xy', 'xz', 'yz'].includes(planeEl && planeEl.value) ? planeEl.value : 'xy';
+        const isNew = draft.img !== d.image || draft.src !== d.src;
+
+        d.image = draft.img;
+        d.src = draft.src;
+        d.fileName = draft.fileName || d.fileName || 'obraz.jpg';
+        d.aspect = draft.aspect || d.aspect;
+        d.pixels = { w: draft.img.naturalWidth || 1, h: draft.img.naturalHeight || 1 };
+        d.plane = plane;
+        d.width = clamp(num($('backdrop-width').value, 120), 1, 5000);
+        d.height = clamp(num($('backdrop-height').value, 90), 1, 5000);
+        d.offsetX = clamp(num($('backdrop-offset-x').value, 0), -5000, 5000);
+        d.offsetY = clamp(num($('backdrop-offset-y').value, 0), -5000, 5000);
+        d.opacity = clamp(num($('backdrop-opacity').value, 65), 5, 100);
+        d.lockAspect = !!$('backdrop-aspect').checked;
+        d.visible = true;
+
+        const mesh = this.ensureBackdropMesh();
+        if (isNew || !mesh.material.map) this.setBackdropTexture(draft.img);
+        this.applyBackdropTransform();
+        this.syncBackdropUI();
+
+        const switchView = $('backdrop-switch-view').checked;
+        this.closeBackdropDialog();
+        if (switchView) this.setView(this.backdropViewForPlane(plane), { resetTarget: true });
+        this.toast('Obraz tła umieszczony na płaszczyźnie ' + plane.toUpperCase() + '.', 'ok');
+    }
+
+    toggleBackdrop() {
+        if (!this.backdrop.mesh) {
+            this.toast('Najpierw wczytaj obraz tła (Widok → Obraz tła).', 'err');
+            return;
+        }
+        this.backdrop.visible = !this.backdrop.visible;
+        this.backdrop.mesh.visible = this.backdrop.visible;
+        this.syncBackdropUI();
+        this.toast(this.backdrop.visible ? 'Obraz tła widoczny.' : 'Obraz tła ukryty.');
+    }
+
+    removeBackdrop(silent = false) {
+        const mesh = this.backdrop.mesh;
+        if (!mesh) {
+            if (!silent) this.toast('Brak obrazu tła.', 'err');
+            return;
+        }
+
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) {
+            mesh.material.map = null;
+            mesh.material.dispose();
+        }
+        if (this.backdrop.texture) {
+            this.backdrop.texture.dispose();
+            this.backdrop.texture = null;
+        }
+        if (this.backdropGroup) this.backdropGroup.remove(mesh);
+
+        this.backdrop.mesh = null;
+        this.backdrop.image = null;
+        this.backdrop.src = null;
+        this.backdrop.fileName = '';
+        this.backdrop.pixels = null;
+        this.syncBackdropUI();
+        if (!silent) this.toast('Obraz tła usunięty.', 'ok');
     }
 
     /* ------------------------------------------------------------
@@ -4403,6 +4782,7 @@ class BaroqueApp {
 
     clearScene(silent = false) {
         this.clearVertexSelection();
+        this.removeBackdrop(true);
         this.transform.detach();
         this.selectionHelper.visible = false;
         this.selected = null;
@@ -5389,7 +5769,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797410279615', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797412293099', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -5996,12 +6376,20 @@ class BaroqueApp {
         const inField = target && target.closest && target.closest('input, textarea, select');
 
         if (inField) {
-            if (e.key === 'Escape') target.blur();
+            if (e.key === 'Escape') {
+                target.blur();
+                if ($('backdrop-modal').classList.contains('open')) this.closeBackdropDialog();
+            }
             return;
         }
 
         if ($('help-modal').classList.contains('open')) {
             if (e.key === 'Escape') this.closeHelp();
+            return;
+        }
+
+        if ($('backdrop-modal').classList.contains('open')) {
+            if (e.key === 'Escape') this.closeBackdropDialog();
             return;
         }
 
@@ -6105,6 +6493,10 @@ class BaroqueApp {
             case 'view-fit': this.frameSelection(); break;
             case 'view-grid': this.setGridVisible(!this.gridGroup.visible); break;
             case 'view-bed': this.setBedVisible(!this.bed.visible); break;
+
+            case 'backdrop-image': this.openBackdropDialog(); break;
+            case 'backdrop-toggle': this.toggleBackdrop(); break;
+            case 'backdrop-remove': this.removeBackdrop(); break;
             case 'shading-edges': this.setShading('edges'); break;
             case 'shading-shaded': this.setShading('shaded'); break;
             case 'shading-wire': this.setShading('wire'); break;

@@ -17,6 +17,7 @@
 - **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny.
 - **Widoki i cieniowanie** — perspektywa, rzuty ortograficzne, siatka, wireframe oraz cieniowanie z krawędziami.
 - **Linijka (pomiar)** — odległość między dwoma punktami, wybieranymi na siatce rzutu lub w przestrzeni perspektywy, z możliwością korekty punktów.
+- **Obraz tła (JPG)** — rysunek techniczny kładziony na siatce `XY`/`XZ`/`YZ`, skalowany do wymiarów w milimetrach, jako pomoc przy modelowaniu.
 - **Cofanie i ponawianie** zmian, duplikowanie obiektów, skróty klawiszowe.
 
 ## Wymagania
@@ -221,7 +222,7 @@ Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, 
 
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797410279615`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797412293099`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 
@@ -254,6 +255,17 @@ Narzędzie **Linijka** (przycisk na pasku narzędzi lub klawisz `L`) mierzy odle
 - Gotowy pomiar można skorygować, przeciągając punkt **A** lub **B**. W rzucie ortograficznym przeciąganie odbywa się po płaszczyźnie siatki i zachowuje odległość punktu od tej płaszczyzny.
 - Zmiana widoku lub narzędzia **nie usuwa** pomiaru. Usuwa go wyłącznie przycisk **Kasuj wynik** na pasku linijki.
 - Wynik (odległość oraz przyrosty `ΔX`, `ΔY`, `ΔZ`) jest widoczny na pasku u dołu widoku i jako etykieta przy odcinku.
+
+## Obraz tła (rysunek JPG)
+
+Menu **Widok → Obraz tła (JPG)…** otwiera okno, w którym można wczytać rysunek z dysku i położyć go na wybranej płaszczyźnie siatki. Funkcja służy do modelowania „z rysunku” — obraz jest tylko pomocą wizualną.
+
+- **Płaszczyzna:** `XY` (góra/dół), `XZ` (przód/tył) lub `YZ` (lewa/prawa).
+- **Rozmiar:** szerokość i wysokość w milimetrach (domyślnie `120 × 90 mm`). Przy zaznaczonej opcji **Zachowaj proporcje obrazu** druga wartość wylicza się automatycznie z proporcji pliku; odznaczenie pozwala rozciągnąć obraz niezależnie w obu osiach.
+- **Dopasowanie:** przesunięcie poziome i pionowe względem środka siatki oraz krycie (`5–100 %`).
+- **Podgląd i skala:** okno pokazuje podgląd pliku oraz rzeczywistą skalę w `mm/px`, co ułatwia trafienie w wymiary rysunku.
+- Po dodaniu obraz jest widoczny jako wskaźnik **Obraz tła** w lewym górnym rogu widoku — kliknięcie otwiera ustawienia, a `×` usuwa obraz. Menu **Widok** zawiera też pozycje **Ukryj/Pokaż obraz tła** oraz **Usuń obraz tła**.
+- Obraz nie jest liczony jako obiekt sceny: nie da się go zaznaczyć, nie przeszkadza w pomiarach linijką, edycji punktów ani operacjach boolean, nie trafia do eksportu STL i nie jest zapisywany w pliku projektu (znika przy nowej scenie lub wczytaniu projektu).
 
 ## Edycja punktów bryły
 

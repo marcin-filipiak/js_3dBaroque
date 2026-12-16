@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3dBaroque — CAD &amp; Druk 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23e58a2b'/%3E%3Cpath d='M12 4 5 7.8v8.4L12 20l7-3.8V7.8z' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='m5 7.8 7 3.9 7-3.9M12 11.7V20' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/3dBaroque.css?v=1797410279615">
+<link rel="stylesheet" href="css/3dBaroque.css?v=1797412293099">
 
 <script type="importmap">
 {
     "imports": {
-        "three": "./vendor/three/three.module.js?v=1797410279615",
+        "three": "./vendor/three/three.module.js?v=1797412293099",
         "three/addons/": "./vendor/three/addons/",
-        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797410279615",
-        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797410279615",
-        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797410279615",
-        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797410279615",
-        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797410279615",
-        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797410279615",
-        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797410279615"
+        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797412293099",
+        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797412293099",
+        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797412293099",
+        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797412293099",
+        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797412293099",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797412293099",
+        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797412293099"
     }
 }
 </script>
@@ -92,6 +92,10 @@
                     <button data-action="view-fit"><span>Dopasuj widok do obiektu</span><span class="sc">F</span></button>
                     <button data-action="view-grid"><span>Siatka</span><span class="sc">G</span></button>
                     <button data-action="view-bed"><span>Pole robocze druku</span><span class="sc"></span></button>
+                    <div class="dd-sep"></div>
+                    <button data-action="backdrop-image"><span>Obraz tła (JPG)…</span><span class="sc"></span></button>
+                    <button data-action="backdrop-toggle" class="needs-backdrop" disabled><span id="backdrop-toggle-label">Pokaż / ukryj obraz tła</span><span class="sc"></span></button>
+                    <button data-action="backdrop-remove" class="needs-backdrop" disabled><span>Usuń obraz tła</span><span class="sc"></span></button>
                     <div class="dd-sep"></div>
                     <button data-action="shading-edges"><span>Cieniowanie + krawędzie</span></button>
                     <button data-action="shading-shaded"><span>Tylko cieniowanie</span></button>
@@ -214,6 +218,14 @@
             <div id="viewport-label" class="vp-chip">
                 <b>Perspektywa</b><span class="vp-tag">PERSP</span><span class="vp-dot">•</span><span class="vp-gridinfo">siatka 10 mm</span>
             </div>
+
+            <button id="backdrop-hud" class="vp-chip" title="Obraz tła — kliknij, aby zmienić ustawienia">
+                <span class="bd-dot"></span>
+                <b>Obraz tła</b>
+                <span class="bd-plane" id="backdrop-hud-plane">XY</span>
+                <span class="bd-size" id="backdrop-hud-size">120 × 90 mm</span>
+                <span class="bd-remove" id="backdrop-hud-remove" title="Usuń obraz tła">×</span>
+            </button>
 
             <div id="profile-draw-hud" class="vp-chip">
                 <span class="pdh-dot"></span>
@@ -541,6 +553,7 @@
                     <div class="help-row"><span>Dopasuj widok</span><span><kbd>F</kbd></span></div>
                     <div class="help-row"><span>Persp. / Góra / Dół / Przód / Tył / Lewa / Prawa</span><span><kbd>1</kbd>–<kbd>7</kbd></span></div>
                     <div class="help-row"><span>Siatka</span><span><kbd>G</kbd></span></div>
+                    <div class="help-row"><span>Obraz tła (JPG)</span><span>Widok → Obraz tła</span></div>
                 </div>
                 <div class="help-col">
                     <h4>Narzędzia i edycja</h4>
@@ -564,6 +577,9 @@
             <div class="help-note">
                 <b>Przepływ pracy:</b> Twórz → Modyfikuj → Boolean → Druk 3D. Świat pracuje w milimetrach z osią <b>Z skierowaną do góry</b>, co odpowiada orientacji modeli do druku 3D. STL jest importowany i eksportowany bez zmiany skali. Przed eksportem użyj <b>Analizy siatki</b>, aby sprawdzić szczelność modelu.
             </div>
+            <div class="help-note">
+                <b>Obraz tła:</b> rysunek JPG można położyć na płaszczyźnie <b>XY</b>, <b>XZ</b> lub <b>YZ</b> (menu <b>Widok → Obraz tła</b>) i dopasować jego szerokość i wysokość w milimetrach — z blokadą proporcji lub z rozciągnięciem. Obraz jest wyłącznie pomocą rysunkową: nie da się go zaznaczyć, nie trafia do eksportu STL ani do zapisu projektu.
+            </div>
             <div class="help-repo">
                 Kod źródłowy projektu: <a href="https://github.com/marcin-filipiak/js_3dBaroque" target="_blank" rel="noopener noreferrer">github.com/marcin-filipiak/js_3dBaroque</a>
             </div>
@@ -571,10 +587,78 @@
     </div>
 </div>
 
+<div id="backdrop-modal" class="modal-backdrop">
+    <div class="modal backdrop-modal">
+        <div class="modal-head">
+            <h3>Obraz tła — rysunek JPG</h3>
+            <button class="x" id="backdrop-close" title="Zamknij">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="backdrop-pick-row">
+                <button class="ui-btn" id="backdrop-pick">Wybierz plik JPG…</button>
+                <span class="backdrop-file" id="backdrop-file">nie wybrano pliku</span>
+            </div>
+            <div class="backdrop-preview" id="backdrop-preview-wrap">
+                <img id="backdrop-preview" alt="Podgląd obrazu tła" hidden>
+                <span id="backdrop-preview-empty">Podgląd pojawi się po wczytaniu pliku JPG.</span>
+            </div>
+
+            <div class="field-label">Umieszczenie na siatce</div>
+            <div class="field-row">
+                <label for="backdrop-plane">Płaszczyzna</label>
+                <select id="backdrop-plane">
+                    <option value="xy">XY — góra / dół</option>
+                    <option value="xz">XZ — przód / tył</option>
+                    <option value="yz">YZ — lewa / prawa</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label><input type="checkbox" id="backdrop-aspect" checked> Zachowaj proporcje obrazu</label>
+            </div>
+            <div class="field-label">Rozmiar na siatce</div>
+            <div class="field-row">
+                <label for="backdrop-width">Szerokość (mm)</label>
+                <input class="num" type="number" id="backdrop-width" min="1" max="5000" step="1" value="120">
+            </div>
+            <div class="field-row">
+                <label for="backdrop-height">Wysokość (mm)</label>
+                <input class="num" type="number" id="backdrop-height" min="1" max="5000" step="1" value="90">
+            </div>
+            <div class="field-row">
+                <label for="backdrop-offset-x">Przesunięcie poziomo (mm)</label>
+                <input class="num" type="number" id="backdrop-offset-x" step="1" value="0">
+            </div>
+            <div class="field-row">
+                <label for="backdrop-offset-y">Przesunięcie pionowo (mm)</label>
+                <input class="num" type="number" id="backdrop-offset-y" step="1" value="0">
+            </div>
+            <div class="field-row">
+                <label for="backdrop-opacity">Krycie (%)</label>
+                <input class="num" type="number" id="backdrop-opacity" min="5" max="100" step="5" value="65">
+            </div>
+            <div class="form-row">
+                <label><input type="checkbox" id="backdrop-switch-view" checked> Przełącz widok na wybraną płaszczyznę</label>
+            </div>
+
+            <div class="backdrop-hint" id="backdrop-info">
+                Obraz jest tylko pomocą rysunkową — nie trafia do sceny ani do eksportu STL.
+            </div>
+
+            <div class="modal-actions">
+                <button class="ui-btn danger" id="backdrop-delete" disabled>Usuń obraz</button>
+                <span class="spacer"></span>
+                <button class="ui-btn" id="backdrop-cancel">Anuluj</button>
+                <button class="ui-btn accent" id="backdrop-apply">Dodaj obraz</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <input type="file" id="file-stl" accept=".stl" hidden>
 <input type="file" id="file-project" accept=".json,.baroque" hidden>
+<input type="file" id="file-backdrop" accept=".jpg,.jpeg,image/jpeg" hidden>
 
-<script src="js/boot.js?v=1797410279615"></script>
-<script type="module" src="js/app.js?v=1797410279615"></script>
+<script src="js/boot.js?v=1797412293099"></script>
+<script type="module" src="js/app.js?v=1797412293099"></script>
 </body>
 </html>
