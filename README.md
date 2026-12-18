@@ -15,7 +15,7 @@
 - **Edycja punktów bryły** — kliknięcie wierzchołka pokazuje gizmo z osiami X/Y/Z (jak przy przesuwaniu obiektu), więc punkt można przesuwać wzdłuż wybranej osi lub swobodnie.
 - **Import i eksport STL** — praca w milimetrach, bez zmiany skali, z podglądem orientacji na polu roboczym drukarki.
 - **Analiza siatki** — sprawdzanie szczelności, liczby trójkątów, otwartych krawędzi i zdegenerowanych ścian przed eksportem.
-- **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny, w tym widocznością i nazwami obiektów. Opcja **Plik → Dołącz projekt…** dodaje obiekty z pliku JSON do bieżącej sceny bez jej kasowania (kolizje nazw są rozwiązywane automatycznie przez dodanie sufiksu).
+- **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny, w tym widocznością i nazwami obiektów. Opcja **Plik → Dołącz projekt / STL…** dodaje obiekty z pliku JSON lub siatkę z pliku STL do bieżącej sceny bez jej kasowania (kolizje nazw są rozwiązywane automatycznie przez dodanie sufiksu).
 - **Widoki i cieniowanie** — perspektywa, rzuty ortograficzne, siatka, wireframe oraz cieniowanie z krawędziami.
 - **Linijka (pomiar)** — odległość między dwoma punktami, wybieranymi na siatce rzutu lub w przestrzeni perspektywy, z możliwością korekty punktów.
 - **Obraz tła (JPG)** — rysunek techniczny kładziony na siatce `XY`/`XZ`/`YZ`, skalowany do wymiarów w milimetrach, jako pomoc przy modelowaniu.

@@ -65,7 +65,7 @@
                     <div class="dd-sep"></div>
                     <button data-action="file-save"><span>Zapisz projekt (.json)</span><span class="sc">Ctrl+S</span></button>
                     <button data-action="file-load"><span>Wczytaj projekt…</span><span class="sc">Ctrl+O</span></button>
-                    <button data-action="file-merge"><span>Dołącz projekt…</span></button>
+                    <button data-action="file-merge"><span>Dołącz projekt / STL…</span></button>
                 </div>
             </div>
             <div class="menu">
@@ -592,7 +592,7 @@
                     <div class="help-row"><span>Import STL</span><span><kbd>Ctrl+I</kbd></span></div>
                     <div class="help-row"><span>Eksport STL</span><span><kbd>Ctrl+E</kbd></span></div>
                     <div class="help-row"><span>Zapisz / wczytaj projekt</span><span><kbd>Ctrl+S</kbd><kbd>Ctrl+O</kbd></span></div>
-                    <div class="help-row"><span>Dołącz projekt (JSON) do bieżącej sceny</span><span>Plik → Dołącz projekt</span></div>
+                    <div class="help-row"><span>Dołącz projekt (JSON) lub STL do bieżącej sceny</span><span>Plik → Dołącz projekt / STL</span></div>
                 </div>
             </div>
             <div class="help-note">
@@ -677,7 +677,7 @@
 
 <input type="file" id="file-stl" accept=".stl" hidden>
 <input type="file" id="file-project" accept=".json,.baroque" hidden>
-<input type="file" id="file-project-merge" accept=".json,.baroque" hidden>
+<input type="file" id="file-project-merge" accept=".json,.baroque,.stl" hidden>
 <input type="file" id="file-backdrop" accept=".jpg,.jpeg,image/jpeg" hidden>
 
 <script src="js/boot.js?v=1797593668659"></script>

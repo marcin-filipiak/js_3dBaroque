@@ -926,7 +926,7 @@ class BaroqueApp {
         $('file-project-merge').addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
-            if (file) this.mergeProjectFile(file);
+            if (file) this.mergeFile(file);
         });
 
         this.initBackdropUI();
@@ -6276,25 +6276,32 @@ class BaroqueApp {
     /* ------------------------------------------------------------
        IMPORT / EKSPORT STL
        ------------------------------------------------------------ */
+    async loadSTLGeometry(file) {
+        const buffer = await file.arrayBuffer();
+        const loader = new STLLoader();
+        const geometry = loader.parse(buffer);
+
+        if (!geometry.attributes.position || geometry.attributes.position.count === 0) return null;
+
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        geometry.computeBoundingBox();
+        const bb = geometry.boundingBox;
+        const cx = (bb.min.x + bb.max.x) / 2;
+        const cy = (bb.min.y + bb.max.y) / 2;
+        geometry.translate(-cx, -cy, -bb.min.z);
+        geometry.computeBoundingBox();
+        return geometry;
+    }
+
     async importSTLFile(file) {
         try {
             this.toast('Wczytywanie „' + file.name + '”…');
-            const buffer = await file.arrayBuffer();
-            const loader = new STLLoader();
-            const geometry = loader.parse(buffer);
+            const geometry = await this.loadSTLGeometry(file);
 
-            if (!geometry.attributes.position || geometry.attributes.position.count === 0) {
+            if (!geometry) {
                 this.toast('Plik STL nie zawiera geometrii.', 'err');
                 return;
             }
-
-            if (!geometry.attributes.normal) geometry.computeVertexNormals();
-            geometry.computeBoundingBox();
-            const bb = geometry.boundingBox;
-            const cx = (bb.min.x + bb.max.x) / 2;
-            const cy = (bb.min.y + bb.max.y) / 2;
-            geometry.translate(-cx, -cy, -bb.min.z);
-            geometry.computeBoundingBox();
 
             const base = file.name.replace(/\.[^.]+$/, '').trim() || 'Model STL';
             const mesh = this.createMeshObject(geometry, {
@@ -6317,6 +6324,36 @@ class BaroqueApp {
         } catch (err) {
             console.error(err);
             this.toast('Nie udało się wczytać pliku STL. Upewnij się, że plik jest poprawny.', 'err');
+        }
+    }
+
+    async mergeSTLFile(file) {
+        try {
+            const geometry = await this.loadSTLGeometry(file);
+            if (!geometry) {
+                this.toast('Plik STL nie zawiera geometrii.', 'err');
+                return;
+            }
+
+            const base = file.name.replace(/\.[^.]+$/, '').trim() || 'Model STL';
+            const mesh = this.createMeshObject(geometry, {
+                kind: 'import',
+                params: {},
+                source: file.name
+            }, base);
+
+            mesh.position.set(0, 0, 0);
+            mesh.scale.set(1, 1, 1);
+            mesh.quaternion.identity();
+            mesh.updateMatrixWorld(true);
+
+            this.refreshAll();
+            this.commit();
+            this.frameSelection([mesh]);
+            this.toast('Dołączono STL: ' + file.name + ' (' + formatInt(triCount(geometry)) + ' trójkątów).', 'ok');
+        } catch (err) {
+            console.error(err);
+            this.toast('Nie udało się dołączyć pliku STL. Upewnij się, że plik jest poprawny.', 'err');
         }
     }
 
@@ -6450,6 +6487,15 @@ class BaroqueApp {
         } catch (err) {
             console.error(err);
             this.toast('Nie udało się wczytać projektu.', 'err');
+        }
+    }
+
+    async mergeFile(file) {
+        const lower = String(file && file.name || '').toLowerCase();
+        if (lower.endsWith('.stl')) {
+            await this.mergeSTLFile(file);
+        } else {
+            await this.mergeProjectFile(file);
         }
     }
 
