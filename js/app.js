@@ -5340,6 +5340,17 @@ class BaroqueApp {
             'Wpisz dodatnią wartość, aby dodać milimetry, lub ujemną, aby je odjąć.</div>';
         html += '<button class="ui-btn full" data-panel-action="scale-delta">Zastosuj skalowanie</button>';
 
+        const mirrorAxis = ['x', 'y', 'z'].includes(this._mirrorAxis) ? this._mirrorAxis : 'x';
+        html += '<div class="section-label">Odbicie lustrzane</div>';
+        html += '<div class="field-row"><label for="mirror-axis">Oś odbicia</label>' +
+            '<select id="mirror-axis">' +
+            ['x', 'y', 'z'].map((axis) =>
+                '<option value="' + axis + '"' + (axis === mirrorAxis ? ' selected' : '') + '>' + axis.toUpperCase() + '</option>'
+            ).join('') +
+            '</select></div>';
+        html += '<div class="hint" style="margin:0 0 5px;">Odbicie względem środka obiektu w wybranej osi.</div>';
+        html += '<button class="ui-btn full" data-panel-action="mirror">Odbij lustrzanie</button>';
+
         html += '<div class="section-label">Parametry</div>';
         if (defs.length) {
             defs.forEach((d) => {
@@ -5423,6 +5434,10 @@ class BaroqueApp {
                 }
             });
         });
+        const mirrorAxisInput = $('mirror-axis');
+        if (mirrorAxisInput) {
+            mirrorAxisInput.addEventListener('change', () => { this._mirrorAxis = mirrorAxisInput.value; });
+        }
 
         const nameInput = $('obj-name-input');
         if (nameInput) {
@@ -5482,6 +5497,10 @@ class BaroqueApp {
                 else if (action === 'delete') this.deleteSelected();
                 else if (action === 'toggle-points') this.toggleVertexEdit();
                 else if (action === 'scale-delta') this.applyScaleDelta();
+                else if (action === 'mirror') {
+                    const select = $('mirror-axis');
+                    this.mirrorSelected(select ? select.value : this._mirrorAxis);
+                }
                 else if (action === 'clear-selection') this.selectObject(null);
                 else if (action === 'drop-all') this.dropSelectedObjects();
                 else if (action === 'center-all') this.centerSelectedObjects();
@@ -6148,6 +6167,39 @@ class BaroqueApp {
         );
     }
 
+    mirrorSelected(axis) {
+        const mesh = this.selected;
+        if (!mesh) {
+            this.toast('Zaznacz obiekt do odbicia lustrzanego.', 'err');
+            return;
+        }
+
+        const ax = ['x', 'y', 'z'].includes(axis) ? axis : 'x';
+        const oldBox = new THREE.Box3().setFromObject(mesh);
+        const center = oldBox.isEmpty() ? null : oldBox.getCenter(new THREE.Vector3());
+
+        // Odbicie to ujemna skala na jednej osi. Zachowujemy środek bryły,
+        // dzięki czemu obiekt pozostaje w tym samym miejscu (także na podłożu).
+        mesh.scale[ax] *= -1;
+        mesh.updateMatrixWorld(true);
+
+        if (center) {
+            const newBox = new THREE.Box3().setFromObject(mesh);
+            if (!newBox.isEmpty()) {
+                const newCenter = newBox.getCenter(new THREE.Vector3());
+                mesh.position.add(center.sub(newCenter));
+                mesh.updateMatrixWorld(true);
+            }
+        }
+
+        this._mirrorAxis = ax;
+        this.resetAnalysis();
+        this.refreshSelectionStats();
+        this.refreshModifyPanel();
+        this.commit();
+        this.toast('Odbicie lustrzane w osi ' + ax.toUpperCase() + ': ' + mesh.name, 'ok');
+    }
+
     fitToBed() {
         if (!this.selected) {
             this.toast('Zaznacz obiekt, który ma zostać dopasowany do pola roboczego.', 'err');
@@ -6347,7 +6399,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797598274002', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797601058714', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6393,11 +6445,17 @@ class BaroqueApp {
 
         const triVerts = [];
         const count = index ? index.count : pos.count;
+        const mirrored = obj.matrixWorld.determinant() < 0;
         for (let t = 0; t + 2 < count; t += 3) {
             const a = remap[index ? index.getX(t) : t];
             const b = remap[index ? index.getX(t + 1) : t + 1];
             const c = remap[index ? index.getX(t + 2) : t + 2];
-            if (a !== b && b !== c && c !== a) triVerts.push(a, b, c);
+            if (a !== b && b !== c && c !== a) {
+                // Ujemna skala odwraca kolejność wierzchołków — przywracamy
+                // poprawną orientację, aby bryła nie była "na lewą stronę".
+                if (mirrored) triVerts.push(a, c, b);
+                else triVerts.push(a, b, c);
+            }
         }
 
         return new ManifoldMesh({
@@ -6523,13 +6581,49 @@ class BaroqueApp {
         }
     }
 
+    flipGeometryWinding(geometry) {
+        if (!geometry) return geometry;
+        const g = geometry.clone();
+        if (g.index) {
+            const arr = g.index.array;
+            for (let i = 0; i + 2 < arr.length; i += 3) {
+                const t = arr[i + 1];
+                arr[i + 1] = arr[i + 2];
+                arr[i + 2] = t;
+            }
+            g.index.needsUpdate = true;
+        } else {
+            for (const name in g.attributes) {
+                const attr = g.attributes[name];
+                const arr = attr && attr.array;
+                if (!arr || attr.isInterleavedBufferAttribute) continue;
+                const size = attr.itemSize;
+                for (let i = 0; i + 2 < attr.count; i += 3) {
+                    const o1 = (i + 1) * size;
+                    const o2 = (i + 2) * size;
+                    for (let k = 0; k < size; k++) {
+                        const t = arr[o1 + k];
+                        arr[o1 + k] = arr[o2 + k];
+                        arr[o2 + k] = t;
+                    }
+                }
+                attr.needsUpdate = true;
+            }
+        }
+        return g;
+    }
+
     booleanWithBvh(a, b, opType) {
         try {
             a.updateMatrixWorld(true);
             b.updateMatrixWorld(true);
 
-            const geomA = a.geometry.clone().applyMatrix4(a.matrixWorld);
-            const geomB = b.geometry.clone().applyMatrix4(b.matrixWorld);
+            const geomA = (a.matrixWorld.determinant() < 0
+                ? this.flipGeometryWinding(a.geometry)
+                : a.geometry.clone()).applyMatrix4(a.matrixWorld);
+            const geomB = (b.matrixWorld.determinant() < 0
+                ? this.flipGeometryWinding(b.geometry)
+                : b.geometry.clone()).applyMatrix4(b.matrixWorld);
 
             const brushA = new Brush(geomA, new THREE.MeshStandardMaterial());
             const brushB = new Brush(geomB, new THREE.MeshStandardMaterial());
@@ -6725,7 +6819,10 @@ class BaroqueApp {
 
             meshes.forEach((mesh) => {
                 mesh.updateMatrixWorld(true);
-                const clone = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial());
+                const geometry = mesh.matrixWorld.determinant() < 0
+                    ? this.flipGeometryWinding(mesh.geometry)
+                    : mesh.geometry;
+                const clone = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
                 clone.matrixAutoUpdate = false;
                 clone.matrix.copy(mesh.matrixWorld);
                 clone.matrixWorld.copy(mesh.matrixWorld);
