@@ -228,7 +228,7 @@ Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, 
 
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797601058714`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797606585094`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 

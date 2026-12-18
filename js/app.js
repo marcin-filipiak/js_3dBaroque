@@ -3809,16 +3809,16 @@ class BaroqueApp {
             const hole = new THREE.Path();
             hole.absarc(0, 0, inner, 0, Math.PI * 2, true);
             shape.holes.push(hole);
-            return new THREE.ExtrudeGeometry(shape, {
+            return this.applyCreaseNormals(new THREE.ExtrudeGeometry(shape, {
                 depth: h, bevelEnabled: false, curveSegments: seg(params.seg, 64, 256), steps: 1
-            });
+            }));
         }
 
         if (kind === 'extrude') {
             const shape = this.buildShape2D(params);
             const h = dim(params.h, 12);
             const bevel = !!params.bevel;
-            return new THREE.ExtrudeGeometry(shape, {
+            return this.applyCreaseNormals(new THREE.ExtrudeGeometry(shape, {
                 depth: h,
                 bevelEnabled: bevel,
                 bevelThickness: bevel ? Math.min(0.9, h * 0.1) : 0,
@@ -3826,7 +3826,7 @@ class BaroqueApp {
                 bevelSegments: bevel ? 2 : 0,
                 curveSegments: 96,
                 steps: 1
-            });
+            }));
         }
 
         if (kind === 'revolve') {
@@ -3834,13 +3834,13 @@ class BaroqueApp {
                 : (params && Array.isArray(params.points) ? params.points : []);
             const pts = this.normalizeProfilePoints(source);
             if (pts.length < 3) throw new Error('Za mało punktów profilu');
-            return this.buildRevolveGeometry(
+            return this.applyCreaseNormals(this.buildRevolveGeometry(
                 pts,
                 data.plane || params.plane || 'xy',
                 params.axis || data.axis || 'u',
                 num(params.angle, num(data.angle, 360)),
                 num(params.seg, 0)
-            );
+            ));
         }
 
         if (kind === 'poly') {
@@ -3862,9 +3862,8 @@ class BaroqueApp {
             if (plane !== 'xy') {
                 const b = this.profilePlaneBasis(plane);
                 geo.applyMatrix4(new THREE.Matrix4().makeBasis(b.u, b.v, b.n));
-                geo.computeVertexNormals();
             }
-            return geo;
+            return this.applyCreaseNormals(geo);
         }
 
         return null;
@@ -6399,7 +6398,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797601058714', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797606585094', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6474,64 +6473,104 @@ class BaroqueApp {
     }
 
     // Łagodne cieniowanie na krzywiznach, ale ostre krawędzie (smoothing groups).
+    // Działa także dla geometrii bez indeksu (np. ExtrudeGeometry), łącząc
+    // wierzchołki o tym samym położeniu tylko w obrębie kąta progowego.
     applyCreaseNormals(geometry, angleDeg = 38) {
         if (!geometry || !geometry.attributes || !geometry.attributes.position) return geometry;
-        if (!geometry.index) {
-            geometry.computeVertexNormals();
-            return geometry;
-        }
 
-        const index = geometry.index;
         const pos = geometry.attributes.position;
-        const triangles = Math.floor(index.count / 3);
+        const index = geometry.index;
+        const cornerCount = Math.floor((index ? index.count : pos.count) / 3) * 3;
+        const triangles = Math.floor(cornerCount / 3);
         if (!triangles) return geometry;
 
         const cosT = Math.cos(rad(angleDeg));
-        const vFaces = new Array(pos.count);
-        for (let i = 0; i < pos.count; i++) vFaces[i] = [];
+        const cornerPos = new Uint32Array(cornerCount);
+        const cornerVert = new Int32Array(cornerCount);
+        const posToVert = new Int32Array(pos.count).fill(-1);
+        const keyToVert = new Map();
+        const faceVerts = [];
 
+        for (let c = 0; c < cornerCount; c++) {
+            const pi = index ? index.getX(c) : c;
+            cornerPos[c] = pi;
+            if (posToVert[pi] >= 0) {
+                cornerVert[c] = posToVert[pi];
+                continue;
+            }
+            const key = Math.round(pos.getX(pi) * 10000) + '|' +
+                Math.round(pos.getY(pi) * 10000) + '|' +
+                Math.round(pos.getZ(pi) * 10000);
+            let vi = keyToVert.get(key);
+            if (vi == null) {
+                vi = faceVerts.length;
+                keyToVert.set(key, vi);
+                faceVerts.push([]);
+            }
+            posToVert[pi] = vi;
+            cornerVert[c] = vi;
+        }
+
+        const faceNormals = new Array(triangles);
+        const faceValid = new Uint8Array(triangles);
         const fa = new THREE.Vector3();
         const fb = new THREE.Vector3();
         const fc = new THREE.Vector3();
         const ab = new THREE.Vector3();
         const ac = new THREE.Vector3();
-        const faceNormals = new Array(triangles);
 
         for (let t = 0; t < triangles; t++) {
-            const ia = index.getX(t * 3);
-            const ib = index.getX(t * 3 + 1);
-            const ic = index.getX(t * 3 + 2);
-            fa.fromBufferAttribute(pos, ia);
-            fb.fromBufferAttribute(pos, ib);
-            fc.fromBufferAttribute(pos, ic);
+            const c = t * 3;
+            fa.fromBufferAttribute(pos, cornerPos[c]);
+            fb.fromBufferAttribute(pos, cornerPos[c + 1]);
+            fc.fromBufferAttribute(pos, cornerPos[c + 2]);
             ab.subVectors(fb, fa);
             ac.subVectors(fc, fa);
             const n = new THREE.Vector3().crossVectors(ab, ac);
-            if (n.lengthSq() < 1e-16) n.set(0, 0, 1); else n.normalize();
+            if (n.lengthSq() < 1e-16) {
+                n.set(0, 0, 1);
+            } else {
+                n.normalize();
+                faceValid[t] = 1;
+            }
             faceNormals[t] = n;
-            vFaces[ia].push(t);
-            vFaces[ib].push(t);
-            vFaces[ic].push(t);
+            if (!faceValid[t]) continue;
+            const v0 = cornerVert[c];
+            const v1 = cornerVert[c + 1];
+            const v2 = cornerVert[c + 2];
+            faceVerts[v0].push(t);
+            if (v1 !== v0) faceVerts[v1].push(t);
+            if (v2 !== v0 && v2 !== v1) faceVerts[v2].push(t);
         }
 
-        const outPos = new Float32Array(triangles * 9);
-        const outNor = new Float32Array(triangles * 9);
+        const outPos = new Float32Array(cornerCount * 3);
+        const outNor = new Float32Array(cornerCount * 3);
         const acc = new THREE.Vector3();
 
         for (let t = 0; t < triangles; t++) {
             const fn = faceNormals[t];
+            const valid = faceValid[t];
             for (let k = 0; k < 3; k++) {
-                const vi = index.getX(t * 3 + k);
+                const c = t * 3 + k;
+                const pi = cornerPos[c];
+                const vi = cornerVert[c];
+                const list = faceVerts[vi];
                 acc.set(0, 0, 0);
-                for (let fi = 0; fi < vFaces[vi].length; fi++) {
-                    const f = vFaces[vi][fi];
-                    if (faceNormals[f].dot(fn) >= cosT) acc.add(faceNormals[f]);
+                if (valid) {
+                    for (let fi = 0; fi < list.length; fi++) {
+                        const f = list[fi];
+                        if (faceNormals[f].dot(fn) >= cosT) acc.add(faceNormals[f]);
+                    }
+                    if (acc.lengthSq() < 1e-12) acc.copy(fn);
+                } else {
+                    for (let fi = 0; fi < list.length; fi++) acc.add(faceNormals[list[fi]]);
+                    if (acc.lengthSq() < 1e-12) acc.set(0, 0, 1);
                 }
-                if (acc.lengthSq() < 1e-12) acc.copy(fn); else acc.normalize();
-                const o = t * 9 + k * 3;
-                outPos[o] = pos.getX(vi);
-                outPos[o + 1] = pos.getY(vi);
-                outPos[o + 2] = pos.getZ(vi);
+                acc.normalize();
+                const o = c * 3;
+                outPos[o] = pos.getX(pi);
+                outPos[o + 1] = pos.getY(pi);
+                outPos[o + 2] = pos.getZ(pi);
                 outNor[o] = acc.x;
                 outNor[o + 1] = acc.y;
                 outNor[o + 2] = acc.z;
