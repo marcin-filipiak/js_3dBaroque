@@ -6338,7 +6338,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797596657073', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797597499880', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6419,7 +6419,7 @@ class BaroqueApp {
         const triangles = Math.floor(index.count / 3);
         if (!triangles) return geometry;
 
-        const cosT = Math.cos(deg(angleDeg));
+        const cosT = Math.cos(rad(angleDeg));
         const vFaces = new Array(pos.count);
         for (let i = 0; i < pos.count; i++) vFaces[i] = [];
 
