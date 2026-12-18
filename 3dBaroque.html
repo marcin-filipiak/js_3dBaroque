@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3dBaroque — CAD &amp; Druk 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23e58a2b'/%3E%3Cpath d='M12 4 5 7.8v8.4L12 20l7-3.8V7.8z' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='m5 7.8 7 3.9 7-3.9M12 11.7V20' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/3dBaroque.css?v=1797434171026">
+<link rel="stylesheet" href="css/3dBaroque.css?v=1797593403205">
 
 <script type="importmap">
 {
     "imports": {
-        "three": "./vendor/three/three.module.js?v=1797434171026",
+        "three": "./vendor/three/three.module.js?v=1797593403205",
         "three/addons/": "./vendor/three/addons/",
-        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797434171026",
-        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797434171026",
-        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797434171026",
-        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797434171026",
-        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797434171026",
-        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797434171026",
-        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797434171026"
+        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797593403205",
+        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797593403205",
+        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797593403205",
+        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797593403205",
+        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797593403205",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797593403205",
+        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797593403205"
     }
 }
 </script>
@@ -309,6 +309,7 @@
                 <button class="tab active" data-tab="create">Twórz</button>
                 <button class="tab" data-tab="modify">Modyfikuj</button>
                 <button class="tab" data-tab="boolean">Boolean</button>
+                <button class="tab" data-tab="objects">Obiekty</button>
                 <button class="tab" data-tab="print">Druk 3D</button>
             </div>
 
@@ -441,6 +442,22 @@
                 </div>
             </div>
 
+            <div class="panel-content" id="tab-objects">
+                <div class="rollout">
+                    <div class="rollout-head">
+                        <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                        <div class="rollout-title">Obiekty w projekcie</div>
+                    </div>
+                    <div class="rollout-body">
+                        <div class="objects-toolbar">
+                            <span class="objects-summary" id="objects-summary">Brak obiektów</span>
+                        </div>
+                        <div id="objects-list" class="objects-list"></div>
+                        <div class="hint" style="margin-top:7px;">Kliknij wiersz, aby zaznaczyć obiekt. Ikona oka ukrywa lub pokazuje obiekt w projekcie, a ikona kosza usuwa go ze sceny.</div>
+                    </div>
+                </div>
+            </div>
+
             <div class="panel-content" id="tab-print">
                 <div class="rollout">
                     <div class="rollout-head">
@@ -565,6 +582,8 @@
                     <div class="help-row"><span>Punkt bryły — zaznacz / przesuń po osi</span><span><kbd>LPM</kbd> / strzałki gizma</span></div>
                     <div class="help-row"><span>Cofnij / Ponów</span><span><kbd>Ctrl+Z</kbd><kbd>Ctrl+Shift+Z</kbd></span></div>
                     <div class="help-row"><span>Duplikuj / Usuń</span><span><kbd>Ctrl+D</kbd><kbd>Del</kbd></span></div>
+                    <div class="help-row"><span>Zmień nazwę obiektu</span><span>Modyfikuj → Nazwa</span></div>
+                    <div class="help-row"><span>Ukryj / pokaż lub usuń obiekt</span><span>zakładka Obiekty</span></div>
                     <div class="help-row"><span>Profil na siatce — dodaj / przesuń</span><span><kbd>LPM</kbd> / przeciągnij</span></div>
                     <div class="help-row"><span>Punkt twardy ↔ gładki</span><span><kbd>Dwuklik</kbd></span></div>
                     <div class="help-row"><span>Zakończ rysowanie profilu</span><span><kbd>Esc</kbd></span></div>
@@ -575,7 +594,7 @@
                 </div>
             </div>
             <div class="help-note">
-                <b>Przepływ pracy:</b> Twórz → Modyfikuj → Boolean → Druk 3D. Świat pracuje w milimetrach z osią <b>Z skierowaną do góry</b>, co odpowiada orientacji modeli do druku 3D. STL jest importowany i eksportowany bez zmiany skali. Przed eksportem użyj <b>Analizy siatki</b>, aby sprawdzić szczelność modelu.
+                <b>Przepływ pracy:</b> Twórz → Modyfikuj → Boolean → Obiekty → Druk 3D. Świat pracuje w milimetrach z osią <b>Z skierowaną do góry</b>, co odpowiada orientacji modeli do druku 3D. STL jest importowany i eksportowany bez zmiany skali. Przed eksportem użyj <b>Analizy siatki</b>, aby sprawdzić szczelność modelu.
             </div>
             <div class="help-note">
                 <b>Obraz tła:</b> rysunek JPG można położyć na płaszczyźnie <b>XY</b>, <b>XZ</b> lub <b>YZ</b> (menu <b>Widok → Obraz tła</b>) i dopasować jego szerokość i wysokość w milimetrach — z blokadą proporcji lub z rozciągnięciem. Obraz jest wyłącznie pomocą rysunkową: nie da się go zaznaczyć, nie trafia do eksportu STL ani do zapisu projektu.
@@ -658,7 +677,7 @@
 <input type="file" id="file-project" accept=".json,.baroque" hidden>
 <input type="file" id="file-backdrop" accept=".jpg,.jpeg,image/jpeg" hidden>
 
-<script src="js/boot.js?v=1797434171026"></script>
-<script type="module" src="js/app.js?v=1797434171026"></script>
+<script src="js/boot.js?v=1797593403205"></script>
+<script type="module" src="js/app.js?v=1797593403205"></script>
 </body>
 </html>

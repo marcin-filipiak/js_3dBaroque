@@ -545,10 +545,30 @@ input[type="color"] {
 .axis-x { color: #e0645a; } .axis-y { color: #75c283; } .axis-z { color: #6da8e8; }
 
 /* ---------- LISTA OBIEKTÓW ---------- */
-#scene-list {
+#scene-list, #objects-list {
     max-height: 156px; overflow-y: auto; border: 1px solid #101214;
     border-radius: 3px; background: #1a1d20; box-shadow: inset 0 1px 3px #0008;
 }
+#objects-list { max-height: 360px; }
+.objects-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.objects-summary { color: #8f979f; font-size: 9.5px; letter-spacing: .3px; }
+.scene-item .row-icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; padding: 0; flex-shrink: 0;
+    border-radius: 3px; border: 1px solid transparent; background: transparent;
+    color: #98a1a9;
+}
+.scene-item .row-icon-btn svg {
+    width: 13px; height: 13px; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.scene-item .row-icon-btn:hover { background: #31363b; border-color: #454c53; color: #fff; }
+.scene-item .row-icon-btn.vis-off { color: #5f6870; }
+.scene-item .row-icon-btn.row-delete:hover { background: #5b2d29; border-color: #7c3c36; color: #ffd8d4; }
+.scene-item.is-hidden .name { color: #737c85; font-style: italic; }
+.scene-item.is-hidden .type-dot { opacity: .4; }
+.scene-item.is-hidden .tri { opacity: .5; }
+.obj-name-input { text-align: left !important; font-family: inherit !important; font-size: 11px !important; }
 .scene-item {
     display: flex; align-items: center; gap: 7px; padding: 5px 8px;
     cursor: pointer; border-bottom: 1px solid #23272b; min-height: 27px;

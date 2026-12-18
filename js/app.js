@@ -35,6 +35,9 @@ const formatVolume = (v) => {
 const formatInt = (n) => Math.round(n).toLocaleString('pl-PL');
 const deg = (rad) => THREE.MathUtils.radToDeg(rad);
 const rad = (d) => THREE.MathUtils.degToRad(d);
+const ICON_EYE = '<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+const ICON_EYE_OFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.7A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.9M6.2 7.1A17 17 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.3 0 2.5-.3 3.5-.8"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 
 /* ------------------------------------------------------------
    WYRAŻENIA PARAMETRÓW BRYŁ WŁASNYCH
@@ -301,12 +304,11 @@ class BaroqueApp {
         this.initRuler();
         this.invalidate();
 
+        // Scena startowa jest pusta — żadna bryła ani plik STL nie są wczytywane
+        // automatycznie. Użytkownik sam dodaje obiekty z panelu lub przez import.
         this.loadCustomSolids().finally(() => {
-            try {
-                this.addStarter();
-            } catch (err) {
-                console.error('Nie udało się utworzyć sceny startowej:', err);
-            }
+            this.resetHistory();
+            this.refreshAll();
             requestAnimationFrame(() => {
                 const boot = $('boot');
                 if (boot) boot.classList.add('hidden');
@@ -987,6 +989,9 @@ class BaroqueApp {
             this.refreshModifyPanel();
             this.refreshSceneList();
         }
+        if (name === 'objects') {
+            this.refreshObjectsList();
+        }
         if (name === 'create') {
             requestAnimationFrame(() => {
                 this.syncProfilePanel();
@@ -1355,7 +1360,8 @@ class BaroqueApp {
         } else {
             const mode = tool === 'move' ? 'translate' : tool;
             this.transform.setMode(mode);
-            if (this.selected) this.transform.attach(this.selected);
+            if (this.selected && this.selected.visible !== false) this.transform.attach(this.selected);
+            else this.transform.detach();
         }
 
         this.syncRulerUI();
@@ -1525,7 +1531,8 @@ class BaroqueApp {
             return this.raycaster.ray.intersectPlane(plane, hit) ? hit : null;
         }
 
-        const hits = this.raycaster.intersectObjects(this.objects, false);
+        const visibleObjects = this.objects.filter((o) => o.visible !== false);
+        const hits = this.raycaster.intersectObjects(visibleObjects, false);
         if (hits.length) return hits[0].point.clone();
 
         const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -2376,21 +2383,6 @@ class BaroqueApp {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2500);
-    }
-
-    addStarter() {
-        const starter = this.createSolidById('box', { silent: true });
-        if (!starter) {
-            this.createPrimitive('box', { silent: true, params: { w: 50, d: 50, h: 25 } });
-        }
-        this.resetHistory();
-        this.refreshAll();
-        this.setView('persp', { resetTarget: true });
-        this.setTool('select');
-        this.syncSnapUI();
-        this.syncShadingUI();
-        this.syncBedUI();
-        this.syncVpTools();
     }
 
     /* ------------------------------------------------------------
@@ -4310,6 +4302,11 @@ class BaroqueApp {
     toggleVertexEdit(force) {
         const next = force == null ? !this.vertexEditEnabled : !!force;
 
+        if (next && this.selected && this.selected.visible === false) {
+            this.toast('Pokaż obiekt, aby edytować jego punkty.', 'err');
+            return;
+        }
+
         if (next && this.tool === 'ruler') this.setTool('select');
         if (!next) this.clearVertexSelection();
 
@@ -4352,7 +4349,7 @@ class BaroqueApp {
         this._vertexGroups = [];
 
         const mesh = this.selected;
-        if (!mesh || !this.vertexEditEnabled || !mesh.geometry) {
+        if (!mesh || !this.vertexEditEnabled || !mesh.geometry || mesh.visible === false) {
             this.vertexHandles.visible = false;
             this.syncVertexGizmo();
             return;
@@ -4770,11 +4767,16 @@ class BaroqueApp {
         this.selected = mesh;
 
         if (mesh) {
-            this.highlight(mesh, true);
-            this.selectionHelper.setFromObject(mesh);
-            this.selectionHelper.visible = true;
+            const isVisible = mesh.visible !== false;
+            if (isVisible) {
+                this.highlight(mesh, true);
+                this.selectionHelper.setFromObject(mesh);
+                this.selectionHelper.visible = true;
+            } else {
+                this.selectionHelper.visible = false;
+            }
             this.resetAnalysis();
-            if (this.isTransformTool() && !this.vertexEditEnabled) {
+            if (isVisible && this.isTransformTool() && !this.vertexEditEnabled) {
                 const mode = this.tool === 'move' ? 'translate' : this.tool;
                 this.transform.setMode(mode);
                 this.transform.attach(mesh);
@@ -4812,11 +4814,77 @@ class BaroqueApp {
             this.toast('Najpierw zaznacz obiekt do usunięcia.', 'err');
             return;
         }
-        const name = this.selected.name;
-        this.removeObject(this.selected);
+        this.deleteObject(this.selected);
+    }
+
+    deleteObject(mesh) {
+        if (!mesh || !this.objects.includes(mesh)) return;
+        const name = mesh.name;
+        this.removeObject(mesh, true);
         this.refreshAll();
         this.commit();
         this.toast('Usunięto: ' + name, 'ok');
+    }
+
+    setObjectVisible(mesh, visible) {
+        if (!mesh || !this.objects.includes(mesh)) return;
+        const next = visible !== false;
+        if ((mesh.visible !== false) === next) return;
+
+        mesh.visible = next;
+
+        if (this.selected === mesh) {
+            if (next) {
+                this.highlight(mesh, true);
+                this.selectionHelper.setFromObject(mesh);
+                this.selectionHelper.visible = true;
+                if (this.isTransformTool() && !this.vertexEditEnabled) {
+                    const mode = this.tool === 'move' ? 'translate' : this.tool;
+                    this.transform.setMode(mode);
+                    this.transform.attach(mesh);
+                } else {
+                    this.transform.detach();
+                }
+            } else {
+                this.clearVertexSelection();
+                if (this.vertexEditEnabled) {
+                    this.vertexEditEnabled = false;
+                    this.renderer.domElement.style.cursor = '';
+                }
+                this.selectionHelper.visible = false;
+                this.transform.detach();
+            }
+        }
+
+        this.refreshAll();
+        this.commit();
+        this.toast((next ? 'Pokażono: ' : 'Ukryto: ') + mesh.name, 'ok');
+    }
+
+    renameSelected(rawName) {
+        const mesh = this.selected;
+        if (!mesh) return;
+        const oldName = mesh.name;
+        const newName = String(rawName ?? '').trim();
+        if (!newName) {
+            this.toast('Nazwa obiektu nie może być pusta.', 'err');
+            this.refreshModifyPanel();
+            return;
+        }
+        if (newName === oldName) {
+            this.refreshModifyPanel();
+            return;
+        }
+        if (this.objects.some((o) => o !== mesh && o.name === newName)) {
+            this.toast('Obiekt o nazwie „' + newName + '” już istnieje.', 'err');
+            this.refreshModifyPanel();
+            return;
+        }
+
+        mesh.name = newName;
+        this.refreshAll();
+        this.commit();
+        this.toast('Zmieniono nazwę na: ' + newName, 'ok');
     }
 
     removeObject(mesh, silent = false) {
@@ -4870,16 +4938,15 @@ class BaroqueApp {
         }
 
         const src = this.selected;
-        const box = new THREE.Box3().setFromObject(src);
-        const size = box.getSize(new THREE.Vector3());
-        const offset = Math.max(10, size.x + 10);
 
+        // Kopia powstaje w tym samym miejscu co oryginał (te same współrzędne,
+        // obrót i skala) — użytkownik może ją od razu przesunąć.
         const copy = this.createMeshObject(src.geometry, src.userData);
+        copy.visible = src.visible !== false;
         copy.position.copy(src.position);
         copy.quaternion.copy(src.quaternion);
         copy.scale.copy(src.scale);
         copy.material.color.copy(src.material.color);
-        copy.position.x += offset;
         copy.updateMatrixWorld(true);
         this.applyShadingToMesh(copy);
 
@@ -4894,6 +4961,7 @@ class BaroqueApp {
        ------------------------------------------------------------ */
     refreshAll() {
         this.refreshSceneList();
+        this.refreshObjectsList();
         this.refreshBooleanUI();
         this.refreshSelectionStats();
         this.refreshModifyPanel();
@@ -4941,6 +5009,83 @@ class BaroqueApp {
             row.appendChild(dot);
             row.appendChild(name);
             row.appendChild(tri);
+            row.addEventListener('click', () => this.selectObject(obj));
+            list.appendChild(row);
+        });
+    }
+
+    refreshObjectsList() {
+        const list = $('objects-list');
+        if (!list) return;
+        const summary = $('objects-summary');
+        const hiddenCount = this.objects.filter((o) => o.visible === false).length;
+
+        if (summary) {
+            if (!this.objects.length) {
+                summary.textContent = 'Brak obiektów';
+            } else {
+                summary.textContent = 'Na scenie: ' + this.objects.length +
+                    (hiddenCount ? ' · ukryte: ' + hiddenCount : '');
+            }
+        }
+
+        list.innerHTML = '';
+        if (!this.objects.length) {
+            const empty = document.createElement('div');
+            empty.className = 'list-empty';
+            empty.textContent = 'Brak obiektów na scenie.';
+            list.appendChild(empty);
+            return;
+        }
+
+        this.objects.forEach((obj) => {
+            const hidden = obj.visible === false;
+            const row = document.createElement('div');
+            row.className = 'scene-item object-row' +
+                (obj === this.selected ? ' selected' : '') +
+                (hidden ? ' is-hidden' : '');
+            row.title = obj.name;
+
+            const vis = document.createElement('button');
+            vis.type = 'button';
+            vis.className = 'row-icon-btn vis-toggle' + (hidden ? ' vis-off' : '');
+            vis.title = hidden ? 'Pokaż obiekt w projekcie' : 'Ukryj obiekt w projekcie';
+            vis.setAttribute('aria-label', vis.title + ': ' + obj.name);
+            vis.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+            vis.innerHTML = hidden ? ICON_EYE_OFF : ICON_EYE;
+            vis.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setObjectVisible(obj, hidden);
+            });
+
+            const dot = document.createElement('span');
+            dot.className = 'type-dot';
+            dot.style.background = KIND_COLORS[(obj.userData && obj.userData.kind) || 'custom'] || KIND_COLORS.custom;
+
+            const name = document.createElement('span');
+            name.className = 'name';
+            name.textContent = obj.name;
+
+            const tri = document.createElement('span');
+            tri.className = 'tri';
+            tri.textContent = formatInt(triCount(obj.geometry));
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'row-icon-btn row-delete';
+            del.title = 'Usuń obiekt';
+            del.setAttribute('aria-label', 'Usuń obiekt: ' + obj.name);
+            del.innerHTML = ICON_TRASH;
+            del.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.deleteObject(obj);
+            });
+
+            row.appendChild(vis);
+            row.appendChild(dot);
+            row.appendChild(name);
+            row.appendChild(tri);
+            row.appendChild(del);
             row.addEventListener('click', () => this.selectObject(obj));
             list.appendChild(row);
         });
@@ -5008,6 +5153,11 @@ class BaroqueApp {
             '<div class="obj-name">' + esc(mesh.name) + '</div>' +
             '<div class="obj-meta">' + esc(label) + ' · ' + formatInt(tris) + ' trójkątów</div>' +
             '</div><span class="badge neutral">' + esc(badge) + '</span></div>';
+
+        html += '<div class="section-label">Nazwa</div>';
+        html += '<div class="field-row"><label for="obj-name-input">Nazwa obiektu</label>' +
+            '<input type="text" id="obj-name-input" class="obj-name-input" maxlength="80" value="' + esc(mesh.name) +
+            '" title="Wpisz własną nazwę i naciśnij Enter"></div>';
 
         html += '<div class="section-label">Transformacja</div>';
         html += '<div class="field-label">Pozycja (mm)</div>';
@@ -5104,6 +5254,20 @@ class BaroqueApp {
         host.querySelectorAll('input[data-param]').forEach((input) => {
             input.addEventListener('change', () => this.onParamInput(input));
         });
+
+        const nameInput = $('obj-name-input');
+        if (nameInput) {
+            nameInput.addEventListener('change', () => this.renameSelected(nameInput.value));
+            nameInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    nameInput.blur();
+                } else if (e.key === 'Escape') {
+                    nameInput.value = this.selected ? this.selected.name : '';
+                    nameInput.blur();
+                }
+            });
+        }
 
         const color = $('mat-color');
         if (color) {
@@ -5833,7 +5997,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797434171026', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797593403205', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6156,9 +6320,9 @@ class BaroqueApp {
         if (scope === 'selected') {
             meshes = this.selected ? [this.selected] : [];
         } else if (scope === 'all') {
-            meshes = this.objects.slice();
+            meshes = this.objects.filter((o) => o.visible !== false);
         } else {
-            meshes = this.selected ? [this.selected] : this.objects.slice();
+            meshes = this.selected ? [this.selected] : this.objects.filter((o) => o.visible !== false);
         }
 
         if (!meshes.length) {
@@ -6224,6 +6388,7 @@ class BaroqueApp {
                     quaternion: o.quaternion.toArray(),
                     scale: o.scale.toArray(),
                     color: o.material.color.getHex(),
+                    visible: o.visible !== false,
                     userData: o.userData
                 }))
             };
@@ -6255,6 +6420,7 @@ class BaroqueApp {
                 if (Array.isArray(item.quaternion)) mesh.quaternion.fromArray(item.quaternion);
                 if (Array.isArray(item.scale)) mesh.scale.fromArray(item.scale);
                 if (item.color != null) mesh.material.color.setHex(num(item.color, 0x7ea8c6));
+                mesh.visible = item.visible !== false;
                 mesh.updateMatrixWorld(true);
             });
 
@@ -6289,6 +6455,7 @@ class BaroqueApp {
                 quaternion: o.quaternion.toArray(),
                 scale: o.scale.toArray(),
                 color: o.material.color.getHex(),
+                visible: o.visible !== false,
                 userData: JSON.parse(JSON.stringify(o.userData || {}))
             }))
         };
@@ -6343,6 +6510,7 @@ class BaroqueApp {
             if (Array.isArray(snap.quaternion)) mesh.quaternion.fromArray(snap.quaternion);
             if (Array.isArray(snap.scale)) mesh.scale.fromArray(snap.scale);
             mesh.material.color.setHex(num(snap.color, 0x7ea8c6));
+            mesh.visible = snap.visible !== false;
             mesh.updateMatrixWorld(true);
         });
 
@@ -6350,7 +6518,7 @@ class BaroqueApp {
             ? this.objects.find((o) => o.name === state.selected) || null
             : null;
 
-            if (this.selected) {
+            if (this.selected && this.selected.visible !== false) {
                 this.highlight(this.selected, true);
                 this.selectionHelper.setFromObject(this.selected);
                 this.selectionHelper.visible = true;
@@ -6423,7 +6591,8 @@ class BaroqueApp {
         this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         this.raycaster.setFromCamera(this.mouse, this.activeCamera);
-        const hits = this.raycaster.intersectObjects(this.objects, false);
+        const visibleObjects = this.objects.filter((o) => o.visible !== false);
+        const hits = this.raycaster.intersectObjects(visibleObjects, false);
         if (hits.length) {
             this.selectObject(hits[0].object);
         } else if (this.vertexEditEnabled && this.clearVertexSelection()) {

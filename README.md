@@ -11,15 +11,17 @@
 - **Kształty 2D** — rysowanie profilu na siatce oraz wyciąganie go w bryłę.
 - **Operacje boolean** — suma, różnica i część wspólna, z obsługą silnika Manifold (WASM) i zapasowym CSG.
 - **Transformacje** — przesuwanie, obrót i skalowanie z przyciąganiem do siatki, uchwytami i polem numerycznym.
+- **Lista obiektów** — zakładka **Obiekty** pozwala zaznaczać, ukrywać/pokazywać oraz usuwać obiekty z projektu; w zakładce **Modyfikuj** można nadać obiektowi własną nazwę.
 - **Edycja punktów bryły** — kliknięcie wierzchołka pokazuje gizmo z osiami X/Y/Z (jak przy przesuwaniu obiektu), więc punkt można przesuwać wzdłuż wybranej osi lub swobodnie.
 - **Import i eksport STL** — praca w milimetrach, bez zmiany skali, z podglądem orientacji na polu roboczym drukarki.
 - **Analiza siatki** — sprawdzanie szczelności, liczby trójkątów, otwartych krawędzi i zdegenerowanych ścian przed eksportem.
-- **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny.
+- **Zapis projektu** — pliki `.json` / `.baroque` z pełnym stanem sceny, w tym widocznością i nazwami obiektów.
 - **Widoki i cieniowanie** — perspektywa, rzuty ortograficzne, siatka, wireframe oraz cieniowanie z krawędziami.
 - **Linijka (pomiar)** — odległość między dwoma punktami, wybieranymi na siatce rzutu lub w przestrzeni perspektywy, z możliwością korekty punktów.
 - **Obraz tła (JPG)** — rysunek techniczny kładziony na siatce `XY`/`XZ`/`YZ`, skalowany do wymiarów w milimetrach, jako pomoc przy modelowaniu.
 - **Renderowanie na żądanie** — widok odświeża się tylko przy zmianach (ruch kamery, edycja, interfejs), więc bezczynna karta nie obciąża CPU ani GPU.
-- **Cofanie i ponawianie** zmian, duplikowanie obiektów, skróty klawiszowe.
+- **Pusta scena na start** — po uruchomieniu nie jest wczytywana żadna bryła ani plik STL; obiekty dodajesz z panelu **Twórz** lub przez import. Gdy scena jest pusta, wyświetlana jest podpowiedź z szybkimi akcjami.
+- **Cofanie i ponawianie** zmian, duplikowanie obiektów (kopia pojawia się w tych samych współrzędnych co oryginał), skróty klawiszowe.
 
 ## Wymagania
 
@@ -223,7 +225,7 @@ Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, 
 
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797434171026`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797593403205`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 
