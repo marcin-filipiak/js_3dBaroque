@@ -13,6 +13,7 @@
 - **Transformacje** — przesuwanie, obrót i skalowanie z przyciąganiem do siatki, uchwytami i polem numerycznym.
 - **Skalowanie w milimetrach** — w zakładce **Modyfikuj** można dodać lub odjąć milimetry osobno na każdej osi X/Y/Z (np. `+5` powiększa, `−2` pomniejsza), z zachowaniem kontaktu obiektu z podłożem.
 - **Lista obiektów** — zakładka **Obiekty** pozwala zaznaczać, ukrywać/pokazywać oraz usuwać obiekty z projektu; w zakładce **Modyfikuj** można nadać obiektowi własną nazwę.
+- **Wielokrotne zaznaczanie** — `Shift` + kliknięcie (bez przeciągania) dodaje obiekt do zaznaczenia lub go z niego usuwa, także na listach w panelu. Zaznaczone obiekty można razem usunąć, zduplikować, ułożyć na podłożu, wyśrodkować lub wyeksportować. `Shift` + przeciągnięcie nadal obraca widok.
 - **Edycja punktów bryły** — kliknięcie wierzchołka pokazuje gizmo z osiami X/Y/Z (jak przy przesuwaniu obiektu), więc punkt można przesuwać wzdłuż wybranej osi lub swobodnie.
 - **Import i eksport STL** — praca w milimetrach, bez zmiany skali, z podglądem orientacji na polu roboczym drukarki.
 - **Analiza siatki** — sprawdzanie szczelności, liczby trójkątów, otwartych krawędzi i zdegenerowanych ścian przed eksportem.
@@ -226,7 +227,7 @@ Błędy wczytywania pojedynczego pliku są raportowane w konsoli przeglądarki, 
 
 ## Wersjonowanie plików (cache busting)
 
-Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797594037991`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
+Odwołania do lokalnych plików CSS, JS oraz bibliotek mają dopisany parametr `?v=1797596657073`. Dzięki temu po zmianie kodu przeglądarka pobiera świeżą wersję zamiast kopii z cache.
 
 Przy aktualizacji projektu zmień tę wartość na aktualny znacznik czasu (np. `date +%s%3N`). Występuje ona w:
 
