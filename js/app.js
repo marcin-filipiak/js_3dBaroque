@@ -755,8 +755,8 @@ class BaroqueApp {
             '<span class="vp-dot">•</span><span class="vp-gridinfo">' + grid + '</span>';
     }
 
-    frameSelection() {
-        const source = this.selected ? [this.selected] : this.objects;
+    frameSelection(list) {
+        const source = Array.isArray(list) ? list : (this.selected ? [this.selected] : this.objects);
         const box = this.getSceneBounds(source);
         if (!box || box.isEmpty()) {
             this.toast('Scena jest pusta — nie ma czego dopasować.', 'err');
@@ -922,6 +922,11 @@ class BaroqueApp {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
             if (file) this.loadProjectFile(file);
+        });
+        $('file-project-merge').addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (file) this.mergeProjectFile(file);
         });
 
         this.initBackdropUI();
@@ -5997,7 +6002,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797593403205', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797593668659', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6401,28 +6406,41 @@ class BaroqueApp {
         }
     }
 
+    parseProjectData(data) {
+        if (!data || !Array.isArray(data.objects)) throw new Error('Nieprawidłowy format projektu');
+        const loader = new THREE.BufferGeometryLoader();
+        const items = [];
+        data.objects.forEach((item) => {
+            if (!item || !item.geometry) return;
+            items.push({ geometry: loader.parse(item.geometry), item });
+        });
+        return items;
+    }
+
+    addProjectItems(items) {
+        const added = [];
+        items.forEach(({ geometry, item }) => {
+            const mesh = this.createMeshObject(geometry, item.userData || { kind: 'custom', params: {} }, item.name || 'Model');
+            if (Array.isArray(item.position)) mesh.position.fromArray(item.position);
+            if (Array.isArray(item.quaternion)) mesh.quaternion.fromArray(item.quaternion);
+            if (Array.isArray(item.scale)) mesh.scale.fromArray(item.scale);
+            if (item.color != null) mesh.material.color.setHex(num(item.color, 0x7ea8c6));
+            mesh.visible = item.visible !== false;
+            mesh.updateMatrixWorld(true);
+            added.push(mesh);
+        });
+        return added;
+    }
+
     async loadProjectFile(file) {
         try {
-            const text = await file.text();
-            const data = JSON.parse(text);
-            if (!data || !Array.isArray(data.objects)) throw new Error('Nieprawidłowy format projektu');
+            const data = JSON.parse(await file.text());
+            const items = this.parseProjectData(data);
 
             this.clearScene(true);
             this.selected = null;
             this.counter = Math.max(1, Math.round(num(data.counter, 1)));
-
-            const loader = new THREE.BufferGeometryLoader();
-            data.objects.forEach((item) => {
-                if (!item || !item.geometry) return;
-                const geometry = loader.parse(item.geometry);
-                const mesh = this.createMeshObject(geometry, item.userData || { kind: 'custom', params: {} }, item.name || 'Model');
-                if (Array.isArray(item.position)) mesh.position.fromArray(item.position);
-                if (Array.isArray(item.quaternion)) mesh.quaternion.fromArray(item.quaternion);
-                if (Array.isArray(item.scale)) mesh.scale.fromArray(item.scale);
-                if (item.color != null) mesh.material.color.setHex(num(item.color, 0x7ea8c6));
-                mesh.visible = item.visible !== false;
-                mesh.updateMatrixWorld(true);
-            });
+            this.addProjectItems(items);
 
             this.refreshAll();
             this.commit();
@@ -6432,6 +6450,29 @@ class BaroqueApp {
         } catch (err) {
             console.error(err);
             this.toast('Nie udało się wczytać projektu.', 'err');
+        }
+    }
+
+    async mergeProjectFile(file) {
+        try {
+            const data = JSON.parse(await file.text());
+            const items = this.parseProjectData(data);
+            if (!items.length) {
+                this.toast('Projekt nie zawiera obiektów do dołączenia.', 'err');
+                return;
+            }
+
+            // Zachowujemy bieżącą scenę; nowe obiekty dostają unikalne nazwy,
+            // jeśli kolidują z już istniejącymi.
+            this.counter = Math.max(this.counter, Math.round(num(data.counter, 1)));
+            const added = this.addProjectItems(items);
+            this.refreshAll();
+            this.commit();
+            this.frameSelection(added);
+            this.toast('Dołączono projekt (' + added.length + ' obiektów).', 'ok');
+        } catch (err) {
+            console.error(err);
+            this.toast('Nie udało się dołączyć projektu.', 'err');
         }
     }
 
@@ -6709,6 +6750,7 @@ class BaroqueApp {
             case 'file-export': this.exportSTL('auto'); break;
             case 'file-save': this.saveProject(); break;
             case 'file-load': $('file-project').click(); break;
+            case 'file-merge': $('file-project-merge').click(); break;
 
             case 'edit-undo': this.undo(); break;
             case 'edit-redo': this.redo(); break;

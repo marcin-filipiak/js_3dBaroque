@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3dBaroque — CAD &amp; Druk 3D</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23e58a2b'/%3E%3Cpath d='M12 4 5 7.8v8.4L12 20l7-3.8V7.8z' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='m5 7.8 7 3.9 7-3.9M12 11.7V20' fill='none' stroke='%232b1908' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/3dBaroque.css?v=1797593403205">
+<link rel="stylesheet" href="css/3dBaroque.css?v=1797593668659">
 
 <script type="importmap">
 {
     "imports": {
-        "three": "./vendor/three/three.module.js?v=1797593403205",
+        "three": "./vendor/three/three.module.js?v=1797593668659",
         "three/addons/": "./vendor/three/addons/",
-        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797593403205",
-        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797593403205",
-        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797593403205",
-        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797593403205",
-        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797593403205",
-        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797593403205",
-        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797593403205"
+        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/controls/OrbitControls.js?v=1797593668659",
+        "three/addons/controls/TransformControls.js": "./vendor/three/addons/controls/TransformControls.js?v=1797593668659",
+        "three/addons/exporters/STLExporter.js": "./vendor/three/addons/exporters/STLExporter.js?v=1797593668659",
+        "three/addons/loaders/STLLoader.js": "./vendor/three/addons/loaders/STLLoader.js?v=1797593668659",
+        "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js?v=1797593668659",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js?v=1797593668659",
+        "manifold-3d": "./vendor/manifold-3d/manifold.js?v=1797593668659"
     }
 }
 </script>
@@ -65,6 +65,7 @@
                     <div class="dd-sep"></div>
                     <button data-action="file-save"><span>Zapisz projekt (.json)</span><span class="sc">Ctrl+S</span></button>
                     <button data-action="file-load"><span>Wczytaj projekt…</span><span class="sc">Ctrl+O</span></button>
+                    <button data-action="file-merge"><span>Dołącz projekt…</span></button>
                 </div>
             </div>
             <div class="menu">
@@ -591,6 +592,7 @@
                     <div class="help-row"><span>Import STL</span><span><kbd>Ctrl+I</kbd></span></div>
                     <div class="help-row"><span>Eksport STL</span><span><kbd>Ctrl+E</kbd></span></div>
                     <div class="help-row"><span>Zapisz / wczytaj projekt</span><span><kbd>Ctrl+S</kbd><kbd>Ctrl+O</kbd></span></div>
+                    <div class="help-row"><span>Dołącz projekt (JSON) do bieżącej sceny</span><span>Plik → Dołącz projekt</span></div>
                 </div>
             </div>
             <div class="help-note">
@@ -675,9 +677,10 @@
 
 <input type="file" id="file-stl" accept=".stl" hidden>
 <input type="file" id="file-project" accept=".json,.baroque" hidden>
+<input type="file" id="file-project-merge" accept=".json,.baroque" hidden>
 <input type="file" id="file-backdrop" accept=".jpg,.jpeg,image/jpeg" hidden>
 
-<script src="js/boot.js?v=1797593403205"></script>
-<script type="module" src="js/app.js?v=1797593403205"></script>
+<script src="js/boot.js?v=1797593668659"></script>
+<script type="module" src="js/app.js?v=1797593668659"></script>
 </body>
 </html>
