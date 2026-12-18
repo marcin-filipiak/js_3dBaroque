@@ -11,6 +11,7 @@
 - **Kształty 2D** — rysowanie profilu na siatce oraz wyciąganie go w bryłę.
 - **Operacje boolean** — suma, różnica i część wspólna, z obsługą silnika Manifold (WASM) i zapasowym CSG.
 - **Transformacje** — przesuwanie, obrót i skalowanie z przyciąganiem do siatki, uchwytami i polem numerycznym.
+- **Skalowanie w milimetrach** — w zakładce **Modyfikuj** można dodać lub odjąć milimetry osobno na każdej osi X/Y/Z (np. `+5` powiększa, `−2` pomniejsza), z zachowaniem kontaktu obiektu z podłożem.
 - **Lista obiektów** — zakładka **Obiekty** pozwala zaznaczać, ukrywać/pokazywać oraz usuwać obiekty z projektu; w zakładce **Modyfikuj** można nadać obiektowi własną nazwę.
 - **Edycja punktów bryły** — kliknięcie wierzchołka pokazuje gizmo z osiami X/Y/Z (jak przy przesuwaniu obiektu), więc punkt można przesuwać wzdłuż wybranej osi lub swobodnie.
 - **Import i eksport STL** — praca w milimetrach, bez zmiany skali, z podglądem orientacji na polu roboczym drukarki.

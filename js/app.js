@@ -899,7 +899,6 @@ class BaroqueApp {
         $('btn-fit-bed').addEventListener('click', () => this.fitToBed());
         $('btn-drop').addEventListener('click', () => this.dropSelected());
         $('btn-center').addEventListener('click', () => this.centerSelected());
-        $('btn-apply-scale').addEventListener('click', () => this.applyScalePercent());
 
         $('bed-visible').addEventListener('change', (e) => this.setBedVisible(e.target.checked));
         ['bed-width', 'bed-depth', 'bed-height'].forEach((id) => {
@@ -5210,6 +5209,18 @@ class BaroqueApp {
             this.vecField('scale', 'z', mesh.scale.z, 0.05) +
             '</div>';
 
+        const dims = this.localDimensions(mesh);
+        html += '<div class="field-label">Skalowanie — dodaj / odejmij (mm)</div>';
+        html += '<div class="vec-grid">' + ['x', 'y', 'z'].map((axis) =>
+            '<div class="vec-field"><span class="axis axis-' + axis + '">' + axis.toUpperCase() + '</span>' +
+            '<input class="num" type="number" data-scale-delta="' + axis + '" step="1" value="0" ' +
+            'placeholder="±0" title="Dodatnia wartość powiększa, ujemna pomniejsza oś"></div>'
+        ).join('') + '</div>';
+        html += '<div class="hint" style="margin:4px 0 5px;">Aktualne wymiary: <b>' +
+            fmt(dims.x, 1) + ' × ' + fmt(dims.y, 1) + ' × ' + fmt(dims.z, 1) + ' mm</b>. ' +
+            'Wpisz dodatnią wartość, aby dodać milimetry, lub ujemną, aby je odjąć.</div>';
+        html += '<button class="ui-btn full" data-panel-action="scale-delta">Zastosuj skalowanie</button>';
+
         html += '<div class="section-label">Parametry</div>';
         if (defs.length) {
             defs.forEach((d) => {
@@ -5285,6 +5296,14 @@ class BaroqueApp {
         host.querySelectorAll('input[data-param]').forEach((input) => {
             input.addEventListener('change', () => this.onParamInput(input));
         });
+        host.querySelectorAll('input[data-scale-delta]').forEach((input) => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.applyScaleDelta();
+                }
+            });
+        });
 
         const nameInput = $('obj-name-input');
         if (nameInput) {
@@ -5317,6 +5336,7 @@ class BaroqueApp {
                 else if (action === 'center') this.centerSelected();
                 else if (action === 'delete') this.deleteSelected();
                 else if (action === 'toggle-points') this.toggleVertexEdit();
+                else if (action === 'scale-delta') this.applyScaleDelta();
             });
         });
     }
@@ -5812,21 +5832,87 @@ class BaroqueApp {
         }
     }
 
-    applyScalePercent() {
-        if (!this.selected) {
+    applyScaleDelta() {
+        const mesh = this.selected;
+        if (!mesh) {
             this.toast('Zaznacz obiekt do przeskalowania.', 'err');
             return;
         }
-        const pct = clamp(num($('scale-percent').value, 100), 1, 1000);
-        const factor = pct / 100;
-        this.selected.scale.multiplyScalar(factor);
-        this.selected.updateMatrixWorld(true);
-        this.placeOnBed(this.selected);
-        $('scale-percent').value = '100';
+
+        const axes = ['x', 'y', 'z'];
+        const deltas = {};
+        let any = false;
+        axes.forEach((axis) => {
+            const el = document.querySelector('input[data-scale-delta="' + axis + '"]');
+            const delta = el ? num(el.value, 0) : 0;
+            deltas[axis] = delta;
+            if (Math.abs(delta) > 1e-9) any = true;
+        });
+        if (!any) {
+            this.toast('Wpisz dodatnią lub ujemną wartość w milimetrach.', 'err');
+            return;
+        }
+
+        const dims = this.localDimensions(mesh);
+        const factors = { x: 1, y: 1, z: 1 };
+        for (const axis of axes) {
+            const delta = deltas[axis];
+            if (Math.abs(delta) <= 1e-9) continue;
+            const current = dims[axis];
+            if (current <= 1e-6) {
+                this.toast('Nie można zmienić wymiaru osi ' + axis.toUpperCase() + ' — wymiar jest zerowy.', 'err');
+                return;
+            }
+            const target = current + delta;
+            if (target <= 0.05) {
+                this.toast('Wymiar ' + axis.toUpperCase() + ' po zmianie musi być większy od zera.', 'err');
+                return;
+            }
+            factors[axis] = target / current;
+        }
+
+        const oldBox = new THREE.Box3().setFromObject(mesh);
+        const oldMinZ = oldBox.isEmpty() ? null : oldBox.min.z;
+
+        mesh.scale.set(
+            mesh.scale.x * factors.x,
+            mesh.scale.y * factors.y,
+            mesh.scale.z * factors.z
+        );
+        mesh.updateMatrixWorld(true);
+
+        // Zachowaj dotychczasową wysokość spodu (obiekt na podłożu zostaje na nim).
+        if (oldMinZ != null) {
+            const newBox = new THREE.Box3().setFromObject(mesh);
+            if (!newBox.isEmpty()) {
+                mesh.position.z += oldMinZ - newBox.min.z;
+                mesh.updateMatrixWorld(true);
+            }
+        }
+
+        const parts = axes
+            .filter((axis) => Math.abs(deltas[axis]) > 1e-9)
+            .map((axis) => axis.toUpperCase() + ' ' + (deltas[axis] > 0 ? '+' : '') + fmt(deltas[axis], 2));
+
+        this.resetAnalysis();
+        this.updateVertexHandlePositions();
         this.refreshSelectionStats();
         this.refreshModifyPanel();
         this.commit();
-        this.toast('Zmieniono skalę o ' + fmt(pct, 1) + '%.', 'ok');
+        this.toast('Skalowano: ' + parts.join(', ') + ' mm.', 'ok');
+    }
+
+    localDimensions(mesh) {
+        if (!mesh || !mesh.geometry) return new THREE.Vector3();
+        const geometry = mesh.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        const bb = geometry.boundingBox;
+        if (!bb) return new THREE.Vector3();
+        return new THREE.Vector3(
+            (bb.max.x - bb.min.x) * Math.abs(mesh.scale.x),
+            (bb.max.y - bb.min.y) * Math.abs(mesh.scale.y),
+            (bb.max.z - bb.min.z) * Math.abs(mesh.scale.z)
+        );
     }
 
     fitToBed() {
