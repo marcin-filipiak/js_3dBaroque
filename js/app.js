@@ -260,7 +260,6 @@ class BaroqueApp {
         this._vertexSelectedPos = null;
         this._vertexAnchor = null;
         this._vertexGizmoDrag = null;
-        this._vertexRadius = 1;
         this._vertexCountCache = new WeakMap();
         this.profileDraft = { points: [], closed: false, selected: -1, plane: 'xy' };
         this.profileDrawMode = false;
@@ -4453,10 +4452,6 @@ class BaroqueApp {
         }
 
         mesh.updateMatrixWorld(true);
-        const wb = new THREE.Box3().setFromObject(mesh);
-        const diag = wb.isEmpty() ? 45 : wb.getSize(new THREE.Vector3()).length();
-        const radius = clamp(diag * 0.019, 0.5, 9);
-        this._vertexRadius = radius;
 
         groups.forEach((g, i) => {
             const selected = i === this._vertexSelected;
@@ -4464,7 +4459,6 @@ class BaroqueApp {
                 this._vertexSphereGeo,
                 selected ? this._vertexSphereMatSelected : this._vertexSphereMat
             );
-            dot.scale.setScalar(selected ? radius * 1.3 : radius);
             dot.userData.vertexIndex = i;
             dot.renderOrder = 1000;
             this.vertexHandles.add(dot);
@@ -4483,10 +4477,26 @@ class BaroqueApp {
         mesh.updateMatrixWorld();
         const tmp = this._vertexTmp || (this._vertexTmp = new THREE.Vector3());
         const children = this.vertexHandles.children;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        const camera = this.activeCamera;
+        const viewH = Math.max(1, rect.height);
+        const tanHalf = camera.isPerspectiveCamera ? Math.tan(rad(camera.fov / 2)) : 0;
+        const orthoPerPx = camera.isOrthographicCamera
+            ? (camera.top - camera.bottom) / camera.zoom / viewH
+            : 0;
+        // Stały rozmiar na ekranie (w pikselach), niezależny od zoomu i skali modelu.
+        const radiusPx = 3;
+
         for (let i = 0; i < children.length && i < this._vertexGroups.length; i++) {
             tmp.copy(this._vertexGroups[i].pos);
             mesh.localToWorld(tmp);
-            children[i].position.copy(tmp);
+            const dot = children[i];
+            dot.position.copy(tmp);
+            const worldPerPixel = camera.isPerspectiveCamera
+                ? (2 * camera.position.distanceTo(tmp) * tanHalf) / viewH
+                : orthoPerPx;
+            const selected = i === this._vertexSelected;
+            dot.scale.setScalar(Math.max(0.001, worldPerPixel * radiusPx * (selected ? 1.35 : 1)));
         }
         this.syncVertexGizmo();
     }
@@ -4521,9 +4531,8 @@ class BaroqueApp {
         for (let i = 0; i < children.length; i++) {
             const selected = i === index;
             children[i].material = selected ? this._vertexSphereMatSelected : this._vertexSphereMat;
-            children[i].scale.setScalar(selected ? this._vertexRadius * 1.3 : this._vertexRadius);
         }
-        this.syncVertexGizmo();
+        this.updateVertexHandlePositions();
         this.updatePointEditHint();
         this.invalidate();
     }
@@ -6338,7 +6347,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797597499880', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797598274002', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
