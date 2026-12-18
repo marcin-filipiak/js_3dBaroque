@@ -509,6 +509,8 @@ class BaroqueApp {
         this._gridMajor = null;
         this._gridExtent = 400;
         this._gridPlane = 'xy';
+        // Uwaga: faktyczny zasięg siatki jest wyliczany dynamicznie w
+        // gridExtentForCamera() i rośnie wraz z oddalaniem widoku.
 
         const axes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
             vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false
@@ -521,11 +523,35 @@ class BaroqueApp {
         this.rebuildGrid(this.snapSize);
     }
 
-    // Siatka dopasowuje się do wybranego kroku (1 mm, 5 mm, 10 mm…).
+    // Zasięg siatki dopasowuje się do widoku (perspektywa: odległość kamery,
+    // rzuty: zoom), żeby po oddaleniu scena nie kończyła się na krawędzi siatki.
+    gridExtentForCamera() {
+        const base = 400;
+        const cam = this.activeCamera;
+        if (!cam || !this.orbit) return base;
+
+        let height;
+        if (cam.isPerspectiveCamera) {
+            const dist = cam.position.distanceTo(this.orbit.target);
+            height = 2 * dist * Math.tan(rad(cam.fov || 45) / 2);
+        } else {
+            height = (cam.top - cam.bottom) / Math.max(0.0001, cam.zoom || 1);
+        }
+        const aspect = cam.aspect || 1;
+        const span = Math.max(height, height * aspect);
+        const needed = span * 0.75;
+
+        let extent = base;
+        while (extent < needed && extent < 51200) extent *= 2;
+        return extent;
+    }
+
+    // Siatka dopasowuje się do wybranego kroku (1 mm, 5 mm, 10 mm…) oraz do zasięgu widoku.
     rebuildGrid(step) {
         if (!this.gridGroup) return;
         const req = Math.max(0.05, num(step, 1));
-        const extent = this._gridExtent || 400;
+        const extent = this.gridExtentForCamera();
+        this._gridExtent = extent;
         const nice = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100];
         let eff = req;
         for (const c of nice) {
@@ -606,7 +632,7 @@ class BaroqueApp {
         const axes = this._gridAxes;
         if (!axes) return;
 
-        const E = 200;
+        const E = Math.max(200, (this._gridExtent || 400) / 2);
         // THREE.Color przechowuje wartości liniowe — dzięki temu kolory
         // po konwersji do sRGB są tak samo żywe jak w interfejsie.
         const red = new THREE.Color(0xd64038);
@@ -6002,7 +6028,7 @@ class BaroqueApp {
             try {
                 const mod = await import('manifold-3d');
                 const wasm = await mod.default({
-                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797593668659', import.meta.url).href
+                    locateFile: () => new URL('../vendor/manifold-3d/manifold.wasm?v=1797594037991', import.meta.url).href
                 });
                 wasm.setup();
                 this._manifold = wasm;
@@ -6978,6 +7004,11 @@ class BaroqueApp {
     renderFrame() {
         this._frameRequested = false;
         if (this.orbit) this.orbit.update();
+        // Rozszerz siatkę, gdy widok oddala się poza jej obecny zasięg.
+        if (this.gridGroup) {
+            const extent = this.gridExtentForCamera();
+            if (extent !== this._gridExtent) this.rebuildGrid(this.snapSize);
+        }
         if (this.vertexHandles && this.vertexHandles.visible) this.updateVertexHandlePositions();
         this.updateAxisIndicator();
         if (this.selected && this.selectionHelper.visible) {
